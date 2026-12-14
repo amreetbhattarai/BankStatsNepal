@@ -1,3 +1,13 @@
+function esc(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const CATEGORY_LABELS = {
   commercial_banks: 'Commercial Bank',
   development_banks: 'Development Bank',
@@ -16,6 +26,12 @@ const DEV_CAT_MAP = {
   fc: 'finance_companies'
 };
 
+/* ---- Feature flags for staged section rollout ---- */
+const ENABLED_PAGES = {
+  home: false,
+  quarterly_indicators: false
+};
+
 /* ---- URL routing: /base-rate-spread/{category}/ (and legacy routes) ---- */
 const CATEGORY_SLUG = {
   commercial_banks: 'commercial-banks',
@@ -28,7 +44,8 @@ const INDICATOR_SLUG = {
   base_rate: 'base-rate', 
   interest_spread: 'interest-spread', 
   base_rate_spread: 'base-rate-spread',
-  quarterly_indicators: 'quarterly-indicators'
+  quarterly_indicators: 'quarterly-indicators',
+  articles: 'articles'
 };
 const SLUG_INDICATOR = Object.fromEntries(Object.entries(INDICATOR_SLUG).map(([k, v]) => [v, k]));
 
@@ -41,11 +58,21 @@ function getBasePath() {
   return '/';
 }
 
-function urlForPage(page, category) {
+function urlForPage(page, category, articleSlug) {
   const base = getBasePath();
-  if (page === 'base_rate' || page === 'interest_spread' || page === 'base_rate_spread' || page === 'quarterly_indicators') {
+  if (page === 'articles') {
+    if (articleSlug) return `${base}articles/${articleSlug}/`;
+    return `${base}articles/`;
+  }
+  if (page === 'base_rate' || page === 'interest_spread' || page === 'base_rate_spread' || (page === 'quarterly_indicators' && ENABLED_PAGES.quarterly_indicators)) {
     const slug = INDICATOR_SLUG[page] || 'base-rate-spread';
-    return `${base}${slug}/${CATEGORY_SLUG[category]}/`;
+    return `${base}${slug}/${CATEGORY_SLUG[category] || 'commercial-banks'}/`;
+  }
+  if (page === 'quarterly_indicators') {
+    return `${base}base-rate-spread/${CATEGORY_SLUG[category] || 'commercial-banks'}/`;
+  }
+  if (!ENABLED_PAGES.home) {
+    return `${base}base-rate-spread/${CATEGORY_SLUG[category] || 'commercial-banks'}/`;
   }
   return base;
 }
@@ -55,12 +82,19 @@ function parseLocationPath() {
   const indIndex = parts.findIndex(p => SLUG_INDICATOR[p]);
   if (indIndex !== -1) {
     const p = SLUG_INDICATOR[parts[indIndex]];
+    if (p === 'articles') {
+      const articleSlug = parts[indIndex + 1] || null;
+      return { page: 'articles', articleSlug };
+    }
     const norm = (p === 'base_rate' || p === 'interest_spread' || p === 'base_rate_spread') ? 'base_rate_spread' : p;
     const catSlug = parts[indIndex + 1];
     const category = (catSlug && SLUG_CATEGORY[catSlug]) ? SLUG_CATEGORY[catSlug] : 'commercial_banks';
+    if (norm === 'quarterly_indicators' && !ENABLED_PAGES.quarterly_indicators) {
+      return { page: 'base_rate_spread', category };
+    }
     return { page: norm, category };
   }
-  return { page: 'dashboard', category: 'commercial_banks' };
+  return { page: ENABLED_PAGES.home ? 'dashboard' : 'base_rate_spread', category: 'commercial_banks' };
 }
 
 /* ========= THEME ENGINE (DARK / LIGHT MODE) ========= */
@@ -124,7 +158,9 @@ initTheme();
 let DATA = null;
 let SPREAD_DATA = null;
 let QUARTERLY_DATA = null;
+let MACRO_DATA = null;
 let GLOBAL_LATEST_DATE = null;
+let activeMacroDigitalMode = 'amount';
 
 /* Interest Rate Corridor data — loaded from data/reference.json */
 let IRC_DATA = [];
@@ -134,6 +170,7 @@ let currentPage = _initialLoc.page;
 let currentIndicator = 'base_rate_spread';
 let activeHistoryIndicator = 'base_rate';
 let currentDevCat = 'cb';
+let currentBRDevCat = ({ commercial_banks: 'cb', development_banks: 'db', finance_companies: 'fc' }[_initialLoc.category]) || 'cb';
 let currentScatCat = 'cb';
 let activeSubTab = _initialLoc.category;
 let activeQCat = _initialLoc.category || 'commercial_banks';
@@ -144,7 +181,12 @@ let activeBRChartInstId = null;
 let activeBRChartIndicator = 'base_rate';
 let activeBRChartRange = 'all';
 let activeBeeswarmCats = ['commercial_banks', 'development_banks', 'finance_companies'];
+let activeBRBeeswarmCats = [_initialLoc.category || 'commercial_banks'];
 let brCompareInstIds = [];
+let ARTICLES_DATA = [];
+let activeArticleFilter = 'all';
+let articleSearchQuery = '';
+let activeArticleSlug = _initialLoc.articleSlug || null;
 function getCompareColors() {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   return isDark
@@ -335,9 +377,9 @@ function sortArrow(col) {
 function unifiedTheadHTML() {
   return `
     <th class="sortable-th${sortState.col==='name'?' sort-active':''}" data-sort="name">Institution ${sortArrow('name')}</th>
-    <th class="num sortable-th${sortState.col==='rate'?' sort-active':''}" data-sort="rate">Base Rate ${sortArrow('rate')}</th>
-    <th class="num sortable-th${sortState.col==='avg3'?' sort-active':''}" data-sort="avg3">3M Avg Rate ${sortArrow('avg3')}</th>
-    <th class="num sortable-th${sortState.col==='spread'?' sort-active':''}" data-sort="spread">Spread Rate ${sortArrow('spread')}</th>
+    <th class="num sortable-th applicable-col-th${sortState.col==='avg3'?' sort-active':''}" data-sort="avg3">Applicable Rate ${sortArrow('avg3')}</th>
+    <th class="num sortable-th${sortState.col==='rate'?' sort-active':''}" data-sort="rate">Monthly Rate ${sortArrow('rate')}</th>
+    <th class="num sortable-th${sortState.col==='spread'?' sort-active':''}" data-sort="spread">Spread ${sortArrow('spread')}</th>
     <th></th>`;
 }
 
@@ -407,11 +449,11 @@ function renderUnifiedList(category) {
           </div>
         </div>
       </td>
-      <td class="num">
-        <div><span class="rate-value">${fmtRate(curr.rate)}</span>${chip}</div>
+      <td class="num applicable-col-td">
+        <div><span class="rate-value">${fmtRate(avg3)}</span>${avgChip}</div>
       </td>
       <td class="num">
-        <div><span class="rate-value" style="font-size:16px">${fmtRate(avg3)}</span>${avgChip}</div>
+        <div><span class="rate-value" style="font-size:15px">${fmtRate(curr.rate)}</span>${chip}</div>
       </td>
       <td class="num">${spreadHTML}</td>
       <td style="text-align:right">
@@ -466,16 +508,16 @@ function renderUnifiedList(category) {
           </button>
         </div>
       </div>
-      <div style="display:flex;gap:16px;margin-top:10px;flex-wrap:wrap">
+      <div style="display:flex;gap:14px;margin-top:10px;flex-wrap:wrap;align-items:center">
+        <div class="rate-card-applicable">
+          <div class="rate-date" style="margin-bottom:4px">Applicable Rate</div>
+          <div><span class="rate-value" style="font-size:16.5px">${fmtRate(avg3)}</span>${avgChip}</div>
+        </div>
         <div>
-          <div class="rate-date" style="margin-bottom:4px">Base Rate</div>
-          <div><span class="rate-value" style="font-size:16px">${fmtRate(curr.rate)}</span>${chip}</div>
+          <div class="rate-date" style="margin-bottom:4px">Monthly Rate</div>
+          <div><span class="rate-value" style="font-size:15.5px">${fmtRate(curr.rate)}</span>${chip}</div>
         </div>
-        <div style="border-left:1px solid var(--line);padding-left:16px">
-          <div class="rate-date" style="margin-bottom:4px">3M Avg</div>
-          <div><span class="rate-value" style="font-size:16px">${fmtRate(avg3)}</span>${avgChip}</div>
-        </div>
-        <div style="border-left:1px solid var(--line);padding-left:16px">
+        <div style="border-left:1px solid var(--line);padding-left:14px">
           <div class="rate-date" style="margin-bottom:4px">Spread</div>
           ${cardSpreadHTML}
         </div>
@@ -486,23 +528,48 @@ function renderUnifiedList(category) {
 
   const cntEl = document.getElementById('count-' + category);
   if (cntEl) cntEl.textContent = items.length;
+
+  const brSearch = document.getElementById('brGlobalSearchInput');
+  if (brSearch && brSearch.value.trim() && category === activeSubTab) {
+    applySearch(category, brSearch.value);
+  }
 }
 
-/* ---- Dashboard ---- */
+/* ---- Home (Macroeconomic Scrollytelling) ---- */
 function renderDashboard() {
+  renderHomePage();
+}
+
+function renderHomePage() {
+  if (!MACRO_DATA) return;
+  renderHomeKPIs(MACRO_DATA);
+  renderMacroCorridor(MACRO_DATA);
+  renderMacroInflation(MACRO_DATA);
+  renderMacroLiquidity(MACRO_DATA);
+  renderMacroForex(MACRO_DATA);
+  renderMacroDigital(MACRO_DATA);
+  initHomeScrollObserver();
+}
+
+/* ---- Base rate analytics on Base Rate page ---- */
+function syncBRDevPills(devCat) {
+  document.querySelectorAll('[data-brdevcat]').forEach(b => {
+    b.className = 'dash-cat-pill' + (b.dataset.brdevcat === devCat ? ' active-' + devCat : '');
+  });
+}
+
+function renderBaseRateAnalytics() {
   if (!DATA) return;
-  renderDashboardStats();
-  syncBeeswarmPills();
-  renderBeeswarm();
-  renderDeviationChart(currentDevCat);
-  renderIRC();
-  renderScatter(currentScatCat);
-  renderTrend();
+  renderBeeswarm('brBeeswarmChart', null, ['commercial_banks', 'development_banks', 'finance_companies'], { compact: true });
+  syncBRDevPills(currentBRDevCat);
+  renderBRIconDeviationChart(currentBRDevCat);
+  renderTrend('brTrendChart', 'brTrendSub');
 }
 
 /* ---- Base rate trend: category averages over time ---- */
-function renderTrend() {
-  const svg = document.getElementById('trendChart');
+function renderTrend(svgId = 'trendChart', subId = 'trendSub') {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
   const cats = ['commercial_banks', 'development_banks', 'finance_companies'];
   const DASHES = { commercial_banks: '', development_banks: '', finance_companies: '' };
 
@@ -528,9 +595,12 @@ function renderTrend() {
 
   const lastIdx = dates.length - 1;
   const anyPartial = series.some(s => s.vals[lastIdx] != null && s.cnt[lastIdx] < s.total);
-  document.getElementById('trendSub').textContent =
-    `Category averages · ${fmtDateShort(dates[0])} – ${fmtDateShort(dates[lastIdx])}` +
-    (anyPartial ? ' · latest month provisional' : '');
+  const subEl = subId ? document.getElementById(subId) : null;
+  if (subEl) {
+    subEl.textContent =
+      `Category averages · ${fmtDateShort(dates[0])} – ${fmtDateShort(dates[lastIdx])}` +
+      (anyPartial ? ' · latest month provisional' : '');
+  }
 
   const W = chartWidth(svg);
   const H = 300, padL = 40, padR = 44, padT = 14, padB = 34;
@@ -604,303 +674,456 @@ function renderTrend() {
   });
 }
 
-/* ---- Base Rate vs Spread scatter ---- */
-function renderScatter(scatCat) {
-  currentScatCat = scatCat;
-  const catKey = DEV_CAT_MAP[scatCat];
+/* ---- Home Scrollytelling: KPIs, 5 Macro Charts & Scroll Observer ---- */
+function macroPillHTML(k, v) {
+  return `<div class="macro-stat-pill"><span class="msp-k">${k}</span><span class="msp-v">${v}</span></div>`;
+}
 
-  document.querySelectorAll('[data-scatcat]').forEach(b => {
-    const k = DEV_CAT_MAP[b.dataset.scatcat];
-    b.disabled = !(SPREAD_DATA && SPREAD_DATA[k] && SPREAD_DATA[k].length);
-    b.className = 'dash-cat-pill' + (b.dataset.scatcat === scatCat ? ' active-' + scatCat : '');
-  });
-
-  const svg = document.getElementById('scatterChart');
-  const subEl = document.getElementById('scatterSub');
-  const base = DATA[catKey] || [];
-  const spread = (SPREAD_DATA && SPREAD_DATA[catKey]) || [];
-
-  const pts = [];
-  const unmatched = [];
-  base.forEach(b => {
-    if (b.problematic || b.excludeFromAvg || b.inactive) return;
-    const s = spread.find(v => v.id === b.id) || spread.find(v => v.name === b.name);
-    if (s && s.history && s.history.length > 0 && b.history && b.history.length > 0) {
-      pts.push({ id: b.id, name: b.name, bx: b.history[0].rate, sy: s.history[0].rate });
-    } else {
-      unmatched.push(b.name);
-    }
-  });
-  if (spread.length && unmatched.length) console.warn('Scatter: no spread data matched for:', unmatched.join(', '));
-
-  if (!pts.length) {
-    subEl.textContent = 'No spread data for this category yet';
-    svg.setAttribute('viewBox', '0 0 400 120');
-    svg.setAttribute('height', 120);
-    svg.innerHTML = '<text x="200" y="60" text-anchor="middle" font-size="12" fill="var(--slate)">No spread data available</text>';
-    return;
-  }
-
-  const avgX = pts.reduce((s, p) => s + p.bx, 0) / pts.length;
-  const avgY = pts.reduce((s, p) => s + p.sy, 0) / pts.length;
-  subEl.textContent = `${CATEGORY_LABELS[catKey]}s · ${pts.length} BFIs · ${fmtDate(GLOBAL_LATEST_DATE)}`;
-
-  const W = chartWidth(svg);
-  const isMobile = W < 520;
-  const H = 300, padL = isMobile ? 38 : 42, padR = 16, padT = 16, padB = 40;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-
-  const xsArr = pts.map(p => p.bx), ysArr = pts.map(p => p.sy);
-  let xMin = Math.min(...xsArr), xMax = Math.max(...xsArr), yMin = Math.min(...ysArr), yMax = Math.max(...ysArr);
-  const xPad = ((xMax - xMin) || 1) * 0.12, yPad = ((yMax - yMin) || 1) * 0.15;
-  xMin -= xPad; xMax += xPad; yMin -= yPad; yMax += yPad;
-
-  const x = v => padL + (v - xMin) / (xMax - xMin) * plotW;
-  const y = v => padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
-
-  let grid = yGrid(y, yMin, yMax, padL, W - padR);
-  for (let t = 0; t <= 4; t++) {
-    const vx = xMin + (xMax - xMin) * t / 4;
-    grid += `<text x="${x(vx).toFixed(1)}" y="${H - padB + 16}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--slate)">${vx.toFixed(1)}</text>`;
-  }
-  grid += `<text x="${(padL + plotW / 2).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="10" fill="var(--slate)">Base rate %</text>`;
-  grid += `<text x="12" y="${(padT + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="10" fill="var(--slate)" transform="rotate(-90 12 ${(padT + plotH / 2).toFixed(1)})">Spread %</text>`;
-
-  // Category-average crosshairs → four quadrants relative to peers
-  const cross =
-    `<line x1="${x(avgX).toFixed(1)}" x2="${x(avgX).toFixed(1)}" y1="${padT}" y2="${padT + plotH}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4,3" opacity="0.25"/>` +
-    `<line x1="${padL}" x2="${padL + plotW}" y1="${y(avgY).toFixed(1)}" y2="${y(avgY).toFixed(1)}" stroke="var(--ink)" stroke-width="1" stroke-dasharray="4,3" opacity="0.25"/>` +
-    `<text x="${(x(avgX) + 4).toFixed(1)}" y="${padT + 10}" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--slate)">avg ${avgX.toFixed(2)}</text>` +
-    `<text x="${(padL + plotW - 2).toFixed(1)}" y="${(y(avgY) - 4).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9" fill="var(--slate)">avg ${avgY.toFixed(2)}</text>`;
-
-  const color = CAT_COLORS[catKey];
-  const rScat = isMobile ? 7 : 9;
-  let dotsHtml = '';
-  pts.forEach((p, i) => {
-    const px = x(p.bx).toFixed(1);
-    const py = y(p.sy).toFixed(1);
-    const clipId = `sc-clip-${catKey}-${i}`;
-    const imgRadius = rScat - 0.4;
-    const imgSize = imgRadius * 2;
-    const imgOffset = -imgRadius;
-    dotsHtml += `
-      <g class="chart-logo-node sc-hover" data-idx="${i}" style="cursor:pointer;--glow:${color};" transform="translate(${px}, ${py})">
-        <circle cx="0" cy="0" r="${rScat + 4}" fill="transparent" style="pointer-events:all"/>
-        <circle class="badge-disc" cx="0" cy="0" r="${rScat}" fill="#FFFFFF"/>
-        <clipPath id="${clipId}">
-          <circle cx="0" cy="0" r="${imgRadius}"/>
-        </clipPath>
-        <image href="/img/logos/${p.id}.png" x="${imgOffset.toFixed(1)}" y="${imgOffset.toFixed(1)}" width="${imgSize.toFixed(1)}" height="${imgSize.toFixed(1)}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid meet" onerror="if(!this.dataset.icoTry){this.dataset.icoTry='1';this.setAttribute('href','/img/logos/${p.id}.ico');}else{this.style.display='none';}"/>
-        <circle class="badge-border" cx="0" cy="0" r="${rScat}" fill="none"/>
-      </g>`;
-  });
-
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.setAttribute('height', H);
-  svg.innerHTML = grid + cross + dotsHtml;
-
-  attachTip(svg, '.sc-hover', 'scatTip', el => {
-    const p = pts[parseInt(el.dataset.idx)];
-    return `<b>${p.name}</b><br>Base rate ${p.bx.toFixed(2)}% · Spread ${p.sy.toFixed(2)}%`;
+function animateSvgLines(svg) {
+  if (!svg) return;
+  svg.querySelectorAll('path.macro-anim-line').forEach(p => {
+    try {
+      const len = Math.ceil(p.getTotalLength() || 400);
+      p.style.strokeDasharray = `${len}`;
+      p.style.strokeDashoffset = `${len}`;
+    } catch (e) { /* ignore */ }
   });
 }
 
-/* ---- Interest Rate Corridor chart ---- */
-function renderIRC() {
-  const svg = document.getElementById('ircChart');
-  const emptyEl = document.getElementById('ircEmpty');
-  const legend = document.getElementById('ircLegend');
-
-  if (!IRC_DATA.length) {
-    svg.style.display = 'none';
-    legend.style.display = 'none';
-    emptyEl.style.display = 'flex';
-    return;
+function renderHomeKPIs(macro) {
+  const h = macro.hero || {};
+  const meta = macro.meta || {};
+  const asofEl = document.getElementById('macroAsOf');
+  if (asofEl && meta.as_of) {
+    asofEl.innerHTML = `<span class="asof-dot"></span>NRB ${meta.as_of} · ${meta.period_note || 'Macro Data'}`;
   }
-  svg.style.display = 'block';
-  legend.style.display = 'flex';
-  emptyEl.style.display = 'none';
 
-  const data = [...IRC_DATA].sort((a, b) => a.date.localeCompare(b.date));
+  const setText = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
 
-  // Find when the current corridor took effect (last entry whose values differ from the previous one)
-  let effIdx = 0;
-  for (let i = data.length - 1; i > 0; i--) {
-    const a = data[i], b = data[i - 1];
-    if (a.upper !== b.upper || a.policy !== b.policy || a.lower !== b.lower) { effIdx = i; break; }
-  }
-  document.getElementById('ircSub').textContent =
-    `NRB policy rates · in effect since ${fmtDate(data[effIdx].date)}`;
+  setText('hkpiPolicy', h.policy_rate != null ? `${h.policy_rate.toFixed(2)}%` : '—');
+  setText('hkpiPolicyMeta', `Floor ${h.floor_rate?.toFixed(2) ?? '—'}% · Ceiling ${h.bank_rate?.toFixed(2) ?? '—'}% · Interbank ${h.interbank_rate?.toFixed(2) ?? '—'}%`);
 
-  const hasIB = data.some(d => d.interbank != null);
-  document.querySelector('#ircLegend .dash-leg:last-child').style.display = hasIB ? 'flex' : 'none';
+  setText('hkpiCpi', h.cpi_yoy != null ? `${h.cpi_yoy.toFixed(2)}%` : '—');
+  setText('hkpiCpiMeta', `Food ${h.food_cpi_yoy?.toFixed(2) ?? '—'}% · Non-Food ${h.nonfood_cpi_yoy?.toFixed(2) ?? '—'}%`);
+
+  setText('hkpiRetail', `${h.cb_deposit_rate?.toFixed(2) ?? '—'}% / ${h.cb_lending_rate?.toFixed(2) ?? '—'}%`);
+  const realClr = (h.real_deposit_rate || 0) < 0 ? 'var(--up)' : 'var(--down)';
+  setText('hkpiRetailMeta', `Real deposit return: <strong style="color:${realClr}">${h.real_deposit_rate != null ? h.real_deposit_rate.toFixed(2) + '%' : '—'}</strong> vs CPI`);
+
+  setText('hkpiForex', h.forex_usd_b != null ? `$${h.forex_usd_b.toFixed(2)}B` : '—');
+  setText('hkpiForexMeta', `${h.import_cover_months?.toFixed(1) ?? '—'} mo import cover · Remit +${h.remit_yoy_pct?.toFixed(1) ?? '—'}%`);
+
+  // Segment callout pills
+  setText('macroStatsCorridor',
+    macroPillHTML('Policy Rate', `${h.policy_rate?.toFixed(2) ?? '—'}%`) +
+    macroPillHTML('Interbank', `${h.interbank_rate?.toFixed(2) ?? '—'}%`) +
+    macroPillHTML('91d T-Bill', `${h.tbill_91d?.toFixed(2) ?? '—'}%`));
+
+  setText('macroStatsInflation',
+    macroPillHTML('Headline CPI', `${h.cpi_yoy?.toFixed(2) ?? '—'}%`) +
+    macroPillHTML('Food CPI', `${h.food_cpi_yoy?.toFixed(2) ?? '—'}%`) +
+    macroPillHTML('Real Return', `${h.real_deposit_rate?.toFixed(2) ?? '—'}%`));
+
+  const absT = h.mo_absorption_q1_b != null ? (h.mo_absorption_q1_b / 1000).toFixed(2) : '—';
+  setText('macroStatsLiquidity',
+    macroPillHTML('Deposit Flow', `+Rs ${h.deposit_latest_flow_b?.toFixed(1) ?? '—'}B`) +
+    macroPillHTML('Credit Flow', `+Rs ${h.credit_latest_flow_b?.toFixed(1) ?? '—'}B`) +
+    macroPillHTML('Q1 Absorbed', `Rs ${absT}T`));
+
+  setText('macroStatsForex',
+    macroPillHTML('Reserves (NPR)', `Rs ${h.forex_npr_b?.toFixed(0) ?? '—'}B`) +
+    macroPillHTML('Q1 Remittance', `Rs ${h.remit_q1_b?.toFixed(1) ?? '—'}B`) +
+    macroPillHTML('Import Cover', `${h.import_cover_months?.toFixed(1) ?? '—'} mo`));
+
+  const digital = macro.digital_payments || [];
+  const qr = digital.find(d => d.label === 'QR Payments');
+  const mob = digital.find(d => d.label === 'Mobile Banking');
+  const rtgs = digital.find(d => d.label === 'RTGS (Wholesale)');
+  setText('macroStatsDigital',
+    macroPillHTML('QR Volume', `${qr ? qr.tx_millions.toFixed(1) : '—'}M tx`) +
+    macroPillHTML('Mobile Banking', `Rs ${mob ? mob.amount_b.toFixed(1) : '—'}B`) +
+    macroPillHTML('Wholesale RTGS', `Rs ${rtgs ? (rtgs.amount_b / 1000).toFixed(2) : '—'}T`));
+}
+
+function renderMacroMultiLine(svgId, rows, seriesSpecs, opts = {}) {
+  const svg = document.getElementById(svgId);
+  if (!svg || !rows || !rows.length) return;
 
   const W = chartWidth(svg);
-  const H = 300, padL = 38, padR = 44, padT = 14, padB = 30;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const H = 290, padL = 38, padR = 46, padT = 16, padB = 30;
+  const plotW = Math.max(120, W - padL - padR);
+  const plotH = H - padT - padB;
 
-  const vals = data.flatMap(d => [d.upper, d.policy, d.lower, ...(d.interbank != null ? [d.interbank] : [])]);
-  let min = Math.min(...vals), max = Math.max(...vals);
+  const allVals = [];
+  rows.forEach(r => seriesSpecs.forEach(s => {
+    if (r[s.key] != null && !isNaN(r[s.key])) allVals.push(r[s.key]);
+  }));
+  if (!allVals.length) return;
+
+  let min = Math.min(...allVals), max = Math.max(...allVals);
   const span = (max - min) || 1;
-  min -= span * 0.15; max += span * 0.15;
+  min -= span * 0.12;
+  max += span * 0.12;
 
-  const x = i => padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+  const x = i => padL + (rows.length === 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
   const y = v => padT + (1 - (v - min) / (max - min)) * plotH;
 
-  // Step interpolation: a rate holds until revised, then jumps
-  const stepPts = key => {
-    const pts = [];
-    data.forEach((d, i) => {
-      if (i) pts.push([x(i), y(data[i - 1][key])]);
-      pts.push([x(i), y(d[key])]);
-    });
-    return pts;
-  };
-  const toPath = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-  const path = key => toPath(stepPts(key));
+  let content = yGrid(y, min, max, padL, padL + plotW);
 
-  // Shaded corridor band between ceiling and floor (stepped)
-  const band = toPath(stepPts('upper')) +
-    ' L' + stepPts('lower').reverse().map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L') + ' Z';
-
-  // Regime segments: a new segment starts wherever any corridor rate changes
-  const KEYS = ['upper', 'policy', 'lower'];
-  const KEY_COLORS = { upper: '#B8533E', policy: '#C9A961', lower: '#4A7C59' };
-  const bounds = [0];
-  for (let i = 1; i < data.length; i++) {
-    if (KEYS.some(k => data[i][k] !== data[i - 1][k])) bounds.push(i);
-  }
-  bounds.push(data.length);
-
-  let changeMarks = '';
-
-  // Plateau value labels for past regimes (the current regime is labeled at the right edge)
-  for (let s = 0; s < bounds.length - 2; s++) {
-    const a = bounds[s], b = bounds[s + 1] - 1;
-    if (x(b) - x(a) < 60) continue;
-    const mx = ((x(a) + x(b)) / 2).toFixed(1);
-    KEYS.forEach(k => {
-      const v = data[a][k];
-      const dy = k === 'lower' ? 13 : -5;
-      changeMarks += `<text x="${mx}" y="${(y(v) + dy).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="${KEY_COLORS[k]}">${v.toFixed(2)}</text>`;
-    });
+  // Shaded corridor band if requested
+  if (opts.bandKeys && opts.bandKeys.length === 2) {
+    const [uKey, lKey] = opts.bandKeys;
+    const upperPts = rows.map((r, i) => [x(i), y(r[uKey])]);
+    const lowerPts = rows.map((r, i) => [x(i), y(r[lKey])]).reverse();
+    const bandPath = upperPts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') +
+      ' ' + lowerPts.map(p => `L${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') + ' Z';
+    content += `<path d="${bandPath}" fill="#C9A961" fill-opacity="0.10"/>`;
   }
 
-  // Revision line: month at top + direction chip (▲/▼ change) beside each jump
-  for (let s = 1; s < bounds.length - 1; s++) {
-    const i = bounds[s];
-    const cx = x(i).toFixed(1);
-    changeMarks += `<line x1="${cx}" x2="${cx}" y1="${padT}" y2="${H - padB}" stroke="#5A6478" stroke-width="1" stroke-dasharray="3,3" opacity="0.4"/>`;
-    changeMarks += `<text x="${+cx + 4}" y="${padT + 9}" font-family="IBM Plex Mono, monospace" font-size="9" fill="#5A6478">${fmtDateShort(data[i].date)}</text>`;
-    KEYS.filter(k => data[i][k] !== data[i - 1][k]).forEach(k => {
-      const oldV = data[i - 1][k], newV = data[i][k];
-      const d = newV - oldV;
-      const midY = (y(oldV) + y(newV)) / 2;
-      const col = d > 0 ? '#B8533E' : '#4A7C59';
-      // Pre-change rate, just left of the revision line at its old level
-      const oldDy = d < 0 ? -4 : 11;
-      changeMarks += `<text x="${+cx - 4}" y="${(y(oldV) + oldDy).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9" font-weight="700" fill="${KEY_COLORS[k]}" opacity="0.75">${oldV.toFixed(2)}</text>`;
-      changeMarks += `<text x="${+cx + 4}" y="${(midY + 3.5).toFixed(1)}" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="${col}">${d > 0 ? '▲' : '▼'}${Math.abs(d).toFixed(2)}</text>`;
+  // Lines
+  seriesSpecs.forEach(s => {
+    let d = '', pen = false;
+    rows.forEach((r, i) => {
+      const v = r[s.key];
+      if (v == null || isNaN(v)) { pen = false; return; }
+      d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+      pen = true;
     });
-  }
+    if (!d) return;
+    if (s.dashed) {
+      content += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2}" stroke-dasharray="5,4" stroke-linecap="round"/>`;
+    } else {
+      content += `<path class="macro-anim-line" d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2.1}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    }
+  });
 
-  const grid = yGrid(y, min, max, padL, W - padR);
-  const xLabels = xDateLabels(data.map(d => d.date), x, H - 8);
+  // Thinned X-axis labels
+  const step = Math.max(1, Math.ceil(rows.length / 5));
+  rows.forEach((r, i) => {
+    if (i % step === 0 || i === rows.length - 1) {
+      content += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--slate)">${r.label}</text>`;
+    }
+  });
 
-  const lines =
-    `<path d="${band}" fill="#C9A961" fill-opacity="0.10"/>` +
-    `<path d="${path('upper')}" fill="none" stroke="#B8533E" stroke-width="2"/>` +
-    `<path d="${path('lower')}" fill="none" stroke="#4A7C59" stroke-width="2"/>` +
-    `<path d="${path('policy')}" fill="none" stroke="#C9A961" stroke-width="2.2" stroke-dasharray="5,4"/>` +
-    (hasIB ? `<path d="${path('interbank')}" fill="none" stroke="#3B6FDB" stroke-width="2"/>` : '');
-
-  // Rate labels at the right end of each line (nudged apart if they'd overlap)
-  const last = data[data.length - 1];
-  const ends = [
-    { v: last.upper, color: '#B8533E' },
-    { v: last.policy, color: '#C9A961' },
-    { v: last.lower, color: '#4A7C59' },
-    ...(hasIB && last.interbank != null ? [{ v: last.interbank, color: '#3B6FDB' }] : [])
-  ];
-  ends.forEach(e => e.ly = y(e.v));
+  // Right-edge labels
+  const ends = seriesSpecs.map(s => {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (rows[i][s.key] != null) return { v: rows[i][s.key], i, color: s.color };
+    }
+    return null;
+  }).filter(Boolean);
+  ends.forEach(e => { e.ly = y(e.v); });
   spreadEndLabels(ends);
-  const endX = x(data.length - 1) + 6;
-  const endLabels = ends.map(e =>
-    `<text x="${endX.toFixed(1)}" y="${(e.ly + 3.5).toFixed(1)}" text-anchor="start" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="${e.color}">${e.v.toFixed(2)}</text>`
-  ).join('');
+  ends.forEach(e => {
+    content += `<text x="${(x(e.i) + 6).toFixed(1)}" y="${(e.ly + 3.5).toFixed(1)}" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="${e.color}">${e.v.toFixed(2)}</text>`;
+  });
+
+  // Hover crosshair line + invisible slice strips
+  content += `<line class="m-ch" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--slate)" stroke-width="1" stroke-dasharray="3,3" style="display:none"/>`;
+  const halfW = rows.length === 1 ? plotW / 2 : plotW / (rows.length - 1) / 2;
+  rows.forEach((r, i) => {
+    const x0 = Math.max(padL, x(i) - halfW);
+    const x1 = Math.min(padL + plotW, x(i) + halfW);
+    content += `<rect class="m-hover" data-idx="${i}" x="${x0.toFixed(1)}" y="${padT}" width="${(x1 - x0).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair"/>`;
+  });
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('height', H);
-  svg.innerHTML = grid + lines + changeMarks + xLabels + endLabels;
-}
+  svg.innerHTML = content;
+  animateSvgLines(svg);
 
-function renderDashboardStats() {
-  const avg = arr => arr.reduce((s,v) => s+v, 0) / arr.length;
-  const cats = ['commercial_banks','development_banks','finance_companies'];
-  const SHORT = { commercial_banks: 'CB', development_banks: 'DB', finance_companies: 'FC' };
-
-  const deltaHTML = d => {
-    if (d == null) return '';
-    if (Math.abs(d) < 0.005) return `<span class="stat-delta" style="color:var(--slate)">±0.00</span>`;
-    const up = d > 0;
-    return `<span class="stat-delta" style="color:${up ? 'var(--up)' : 'var(--down)'}">${up ? '+' : '-'}${Math.abs(d).toFixed(2)}</span>`;
-  };
-
-  // Category averages with month-over-month delta
-  cats.forEach(cat => {
-    const validInsts = (DATA[cat] || []).filter(i => !i.inactive && !i.excludeFromAvg && !i.problematic && i.history && i.history.length > 0);
-    if (!validInsts.length) return;
-    const curr = avg(validInsts.map(i => i.history[0].rate));
-    const prevArr = validInsts.filter(i => i.history[1]).map(i => i.history[1].rate);
-    const prev = prevArr.length ? avg(prevArr) : null;
-    const el = document.getElementById('stat' + SHORT[cat] + 'Avg');
-    if (el) el.innerHTML = curr.toFixed(2) + '%' + (prev != null ? deltaHTML(curr - prev) : '');
-  });
-
-  // Breadth: how many BFIs cut / raised / held vs their previous month
-  let cut = 0, raised = 0, flat = 0;
-  cats.forEach(cat => {
-    (DATA[cat] || []).filter(i => !i.inactive && !i.excludeFromAvg && !i.problematic).forEach(i => {
-      if (!i.history || i.history.length < 2) return;
-      const d = i.history[0].rate - i.history[1].rate;
-      if (d < -0.001) cut++;
-      else if (d > 0.001) raised++;
-      else flat++;
+  const chLine = svg.querySelector('.m-ch');
+  svg.querySelectorAll('.m-hover').forEach(el => {
+    el.addEventListener('mouseenter', () => {
+      if (!chLine) return;
+      const idx = parseInt(el.dataset.idx, 10);
+      chLine.setAttribute('x1', x(idx).toFixed(1));
+      chLine.setAttribute('x2', x(idx).toFixed(1));
+      chLine.style.display = 'block';
     });
   });
-  const movesEl = document.getElementById('statMoves');
-  if (movesEl) movesEl.innerHTML = `<span style="color:var(--down)">▼${cut}</span> <span style="color:var(--up)">▲${raised}</span>`;
-  const movesSubEl = document.getElementById('statMovesSub');
-  if (movesSubEl) movesSubEl.textContent = `cut / raised · ${flat} unchanged`;
+  svg.addEventListener('mouseleave', () => { if (chLine) chLine.style.display = 'none'; });
 
-  // Average interest spread with month-over-month delta (categories with data)
-  const spreadCats = cats.filter(c => SPREAD_DATA && SPREAD_DATA[c] && SPREAD_DATA[c].length);
-  if (spreadCats.length) {
-    const currAll = [], prevAll = [];
-    spreadCats.forEach(c => (SPREAD_DATA[c] || []).filter(i => !i.inactive && !i.excludeFromAvg && !i.problematic).forEach(i => {
-      if (i.history && i.history.length > 0) {
-        currAll.push(i.history[0].rate);
-        if (i.history[1]) prevAll.push(i.history[1].rate);
-      }
-    }));
-    if (currAll.length) {
-      const sc = avg(currAll), sp = prevAll.length ? avg(prevAll) : null;
-      const spreadEl = document.getElementById('statSpread');
-      if (spreadEl) spreadEl.innerHTML = sc.toFixed(2) + '%' + (sp != null ? deltaHTML(sc - sp) : '');
-      const spreadSubEl = document.getElementById('statSpreadSub');
-      if (spreadSubEl) spreadSubEl.textContent = `avg spread · ${spreadCats.map(c => SHORT[c]).join(' & ')}`;
-    }
-  }
+  attachTip(svg, '.m-hover', 'macroTip', el => {
+    const r = rows[parseInt(el.dataset.idx, 10)];
+    const linesHtml = seriesSpecs.map(s => r[s.key] == null ? '' :
+      `<span style="color:${s.color}">●</span> ${s.label}: <b>${r[s.key].toFixed(2)}%</b>`).filter(Boolean).join('<br>');
+    return `<b>${r.full_label}</b><br>${linesHtml}`;
+  });
 }
 
-function syncBeeswarmPills() {
-  const isAll = activeBeeswarmCats.length === 3;
-  document.querySelectorAll('[data-bscat]').forEach(btn => {
-    const cat = btn.dataset.bscat;
+function renderMacroCorridor(macro) {
+  const rows = macro.corridor || [];
+  if (!rows.length) return;
+  const sub = document.getElementById('macroCorridorSub');
+  if (sub) sub.textContent = `${rows[0].full_label} – ${rows[rows.length - 1].full_label} (%)`;
+  renderMacroMultiLine('macroCorridorSvg', rows, [
+    { key: 'upper', label: 'Bank Rate', color: '#B8533E', width: 2 },
+    { key: 'policy', label: 'Policy Rate', color: '#C9A961', dashed: true, width: 2.2 },
+    { key: 'lower', label: 'Floor (SDF)', color: '#4A7C59', width: 2 },
+    { key: 'interbank', label: 'CB Interbank', color: '#3B6FDB', width: 2.2 },
+    { key: 'tbill91', label: '91d T-Bill', color: '#7C3AED', width: 2 },
+  ], { bandKeys: ['upper', 'lower'] });
+}
+
+function renderMacroInflation(macro) {
+  const rows = macro.inflation_rates || [];
+  if (!rows.length) return;
+  const sub = document.getElementById('macroInflationSub');
+  if (sub) sub.textContent = `${rows[0].full_label} – ${rows[rows.length - 1].full_label} (%)`;
+  renderMacroMultiLine('macroInflationSvg', rows, [
+    { key: 'cpi_yoy', label: 'Headline CPI', color: '#B8533E', width: 2.3 },
+    { key: 'food_yoy', label: 'Food CPI', color: '#D97706', dashed: true, width: 1.8 },
+    { key: 'cb_lending', label: 'CB Lending', color: '#3B6FDB', width: 2 },
+    { key: 'cb_deposit', label: 'CB Deposit', color: '#4A7C59', width: 2.2 },
+  ]);
+}
+
+function renderMacroLiquidity(macro) {
+  const svg = document.getElementById('macroLiquiditySvg');
+  const rows = macro.liquidity_credit || [];
+  if (!svg || !rows.length) return;
+
+  const sub = document.getElementById('macroLiquiditySub');
+  if (sub) sub.textContent = `${rows[0].full_label} – ${rows[rows.length - 1].full_label} (Rs. Billion)`;
+
+  const W = chartWidth(svg);
+  const H = 290, padL = 44, padR = 14, padT = 16, padB = 30;
+  const plotW = Math.max(120, W - padL - padR);
+  const plotH = H - padT - padB;
+
+  const allVals = rows.flatMap(r => [r.deposit_flow_b, r.credit_flow_b, 0]);
+  let min = Math.min(...allVals), max = Math.max(...allVals);
+  const span = (max - min) || 10;
+  min = Math.min(0, min - span * 0.08);
+  max += span * 0.1;
+
+  const y = v => padT + (1 - (v - min) / (max - min)) * plotH;
+  const yZero = y(0);
+
+  let content = yGrid(y, min, max, padL, padL + plotW);
+  content += `<line x1="${padL}" y1="${yZero.toFixed(1)}" x2="${padL + plotW}" y2="${yZero.toFixed(1)}" stroke="var(--ink)" stroke-width="1.2" opacity="0.35"/>`;
+
+  const groupW = plotW / rows.length;
+  const barW = Math.max(4, Math.min(14, groupW * 0.34));
+  const gap = Math.max(1.5, barW * 0.22);
+
+  rows.forEach((r, i) => {
+    const cx = padL + (i + 0.5) * groupW;
+    const drawBar = (val, bx, color, delay) => {
+      const yV = y(val);
+      const topY = Math.min(yV, yZero);
+      const h = Math.max(2, Math.abs(yZero - yV));
+      return `<rect class="macro-anim-bar bar-v" x="${bx.toFixed(1)}" y="${topY.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${color}" style="transform-origin: center ${yZero.toFixed(1)}px; transition-delay: ${delay}ms"/>`;
+    };
+    content += drawBar(r.deposit_flow_b, cx - barW - gap / 2, '#3B6FDB', i * 30);
+    content += drawBar(r.credit_flow_b, cx + gap / 2, '#C9A961', i * 30 + 35);
+  });
+
+  const step = Math.max(1, Math.ceil(rows.length / 5));
+  rows.forEach((r, i) => {
+    if (i % step === 0 || i === rows.length - 1) {
+      const cx = padL + (i + 0.5) * groupW;
+      content += `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--slate)">${r.label}</text>`;
+    }
+  });
+
+  rows.forEach((r, i) => {
+    const x0 = padL + i * groupW;
+    content += `<rect class="mliq-hover" data-idx="${i}" x="${x0.toFixed(1)}" y="${padT}" width="${groupW.toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:pointer"/>`;
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = content;
+
+  attachTip(svg, '.mliq-hover', 'macroTip', el => {
+    const r = rows[parseInt(el.dataset.idx, 10)];
+    return `<b>${r.full_label}</b><br>` +
+      `<span style="color:#3B6FDB">●</span> Deposits: <b>${r.deposit_flow_b >= 0 ? '+' : ''}Rs ${r.deposit_flow_b.toFixed(1)}B</b><br>` +
+      `<span style="color:#C9A961">●</span> Private Credit: <b>${r.credit_flow_b >= 0 ? '+' : ''}Rs ${r.credit_flow_b.toFixed(1)}B</b><br>` +
+      `<span style="opacity:0.75">Remittances: Rs ${r.remittance_b.toFixed(1)}B</span>`;
+  });
+}
+
+function renderMacroForex(macro) {
+  const svg = document.getElementById('macroForexSvg');
+  const rows = macro.forex_remit || [];
+  if (!svg || !rows.length) return;
+
+  const sub = document.getElementById('macroForexSub');
+  if (sub) sub.textContent = `${rows[0].full_label} – ${rows[rows.length - 1].full_label}`;
+
+  const W = chartWidth(svg);
+  const H = 290, padL = 42, padR = 52, padT = 18, padB = 30;
+  const plotW = Math.max(120, W - padL - padR);
+  const plotH = H - padT - padB;
+
+  const fxVals = rows.map(r => r.forex_usd_b);
+  let min = Math.min(...fxVals), max = Math.max(...fxVals);
+  const span = (max - min) || 2;
+  min = Math.max(0, min - span * 0.2);
+  max += span * 0.15;
+
+  const covVals = rows.map(r => r.import_cover_gs);
+  let cMin = Math.min(...covVals) - 2, cMax = Math.max(...covVals) + 2;
+
+  const x = i => padL + (rows.length === 1 ? plotW / 2 : (i / (rows.length - 1)) * plotW);
+  const y = v => padT + (1 - (v - min) / (max - min)) * plotH;
+  const yCov = v => padT + (1 - (v - cMin) / (cMax - cMin)) * plotH;
+
+  let content = `
+    <defs>
+      <linearGradient id="fxAreaGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#4A7C59" stop-opacity="0.24"/>
+        <stop offset="100%" stop-color="#4A7C59" stop-opacity="0.01"/>
+      </linearGradient>
+    </defs>`;
+  content += yGrid(y, min, max, padL, padL + plotW);
+
+  const linePts = rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(r.forex_usd_b).toFixed(1)}`).join(' ');
+  const areaPath = `${linePts} L${x(rows.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} L${x(0).toFixed(1)},${(padT + plotH).toFixed(1)} Z`;
+  const covPts = rows.map((r, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${yCov(r.import_cover_gs).toFixed(1)}`).join(' ');
+
+  content += `<path d="${areaPath}" fill="url(#fxAreaGrad)"/>`;
+  content += `<path class="macro-anim-line" d="${linePts}" fill="none" stroke="#4A7C59" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  content += `<path d="${covPts}" fill="none" stroke="#C9A961" stroke-width="2" stroke-dasharray="5,4" stroke-linecap="round"/>`;
+
+  const last = rows[rows.length - 1];
+  const ends = [
+    { v: last.forex_usd_b, txt: `$${last.forex_usd_b.toFixed(1)}B`, color: '#4A7C59', ly: y(last.forex_usd_b) },
+    { v: last.import_cover_gs, txt: `${last.import_cover_gs.toFixed(1)}m`, color: '#C9A961', ly: yCov(last.import_cover_gs) },
+  ];
+  spreadEndLabels(ends);
+  ends.forEach(e => {
+    content += `<text x="${(x(rows.length - 1) + 6).toFixed(1)}" y="${(e.ly + 3.5).toFixed(1)}" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="${e.color}">${e.txt}</text>`;
+  });
+
+  const step = Math.max(1, Math.ceil(rows.length / 5));
+  rows.forEach((r, i) => {
+    if (i % step === 0 || i === rows.length - 1) {
+      content += `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--slate)">${r.label}</text>`;
+    }
+  });
+
+  const halfW = rows.length === 1 ? plotW / 2 : plotW / (rows.length - 1) / 2;
+  rows.forEach((r, i) => {
+    const x0 = Math.max(padL, x(i) - halfW);
+    const x1 = Math.min(padL + plotW, x(i) + halfW);
+    content += `<rect class="mfx-hover" data-idx="${i}" x="${x0.toFixed(1)}" y="${padT}" width="${(x1 - x0).toFixed(1)}" height="${plotH}" fill="transparent" style="cursor:crosshair"/>`;
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = content;
+  animateSvgLines(svg);
+
+  attachTip(svg, '.mfx-hover', 'macroTip', el => {
+    const r = rows[parseInt(el.dataset.idx, 10)];
+    return `<b>${r.full_label}</b><br>` +
+      `<span style="color:#4A7C59">●</span> Reserves: <b>$${r.forex_usd_b.toFixed(2)}B</b> (Rs ${r.forex_npr_b.toFixed(0)}B)<br>` +
+      `<span style="color:#C9A961">●</span> Import Cover: <b>${r.import_cover_gs.toFixed(1)} months</b><br>` +
+      (r.remit_yoy_pct != null ? `Remittance YoY: <b>+${r.remit_yoy_pct.toFixed(1)}%</b>` : '');
+  });
+}
+
+function renderMacroDigital(macro) {
+  const svg = document.getElementById('macroDigitalSvg');
+  const allChannels = (macro.digital_payments || []).filter(c => !c.label.includes('RTGS'));
+  if (!svg || !allChannels.length) return;
+
+  const isTx = activeMacroDigitalMode === 'tx';
+  const rows = [...allChannels].sort((a, b) => (isTx ? b.tx_millions - a.tx_millions : b.amount_b - a.amount_b));
+  const sub = document.getElementById('macroDigitalSub');
+  if (sub) sub.textContent = `${macro.meta?.as_of || 'Latest month'} retail channels · ${isTx ? 'Transactions (Millions)' : 'Value (Rs. Billion)'} vs 1Y ago`;
+
+  const W = chartWidth(svg);
+  const isMobile = W < 440;
+  const padL = isMobile ? 115 : 145;
+  const padR = isMobile ? 86 : 108;
+  const padT = 8, padB = 8;
+  const rowH = 33, barH = 16;
+  const plotW = Math.max(80, W - padL - padR);
+  const H = padT + rows.length * rowH + padB;
+
+  const maxV = Math.max(...rows.map(r => isTx ? r.tx_millions : r.amount_b), 1);
+  let content = '';
+
+  rows.forEach((r, i) => {
+    const val = isTx ? r.tx_millions : r.amount_b;
+    const yoy = isTx ? r.tx_yoy_pct : r.amount_yoy_pct;
+    const w = Math.max(4, (val / maxV) * plotW);
+    const yTop = padT + i * rowH + (rowH - barH) / 2;
+    const yText = yTop + barH / 2 + 4;
+    const isCash = r.label.includes('ATM') || r.label.includes('Cheque');
+    const barClr = isCash ? '#64748B' : '#3B6FDB';
+    const valTxt = isTx ? `${val.toFixed(1)}M` : `Rs ${val.toFixed(1)}B`;
+    const yoyTxt = yoy != null ? `${yoy >= 0 ? '+' : ''}${yoy.toFixed(0)}%` : '';
+    const yoyClr = yoy == null ? 'var(--slate)' : (yoy >= 0 ? '#4A7C59' : '#B8533E');
+
+    content += `<text x="${padL - 10}" y="${yText}" text-anchor="end" font-size="${isMobile ? '10.5' : '11.5'}" font-weight="600" fill="var(--ink)">${r.label}</text>`;
+    content += `<rect x="${padL}" y="${yTop.toFixed(1)}" width="${plotW}" height="${barH}" rx="4" fill="var(--line)" fill-opacity="0.28"/>`;
+    content += `<rect class="macro-anim-bar bar-h mdig-bar" data-idx="${i}" x="${padL}" y="${yTop.toFixed(1)}" width="${w.toFixed(1)}" height="${barH}" rx="4" fill="${barClr}" style="transform-origin: ${padL}px center; transition-delay: ${i * 45}ms; cursor:pointer"/>`;
+    content += `<text x="${(padL + w + 7).toFixed(1)}" y="${yText}" font-family="IBM Plex Mono, monospace" font-size="10.5" font-weight="700" fill="var(--ink)">${valTxt}</text>`;
+    if (yoyTxt) {
+      content += `<text x="${(W - 4).toFixed(1)}" y="${yText}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="700" fill="${yoyClr}">${yoyTxt}</text>`;
+    }
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = content;
+
+  attachTip(svg, '.mdig-bar', 'macroTip', el => {
+    const r = rows[parseInt(el.dataset.idx, 10)];
+    return `<b>${r.label}</b><br>` +
+      `Value: <b>Rs ${r.amount_b.toFixed(1)}B</b> (1Y ago: Rs ${r.amount_prev_b.toFixed(1)}B)<br>` +
+      `Transactions: <b>${r.tx_millions.toFixed(2)}M</b> (1Y ago: ${r.tx_prev_millions.toFixed(2)}M)`;
+  });
+}
+
+let _homeScrollObserver = null;
+function initHomeScrollObserver() {
+  const sections = Array.from(document.querySelectorAll('#pageDashboard .reveal-section'));
+  if (!sections.length) return;
+
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !('IntersectionObserver' in window)) {
+    sections.forEach(s => s.classList.add('is-visible'));
+    return;
+  }
+
+  if (_homeScrollObserver) _homeScrollObserver.disconnect();
+  _homeScrollObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        _homeScrollObserver.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.14, rootMargin: '0px 0px -30px 0px' });
+
+  sections.forEach(s => {
+    const rect = s.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.92) {
+      s.classList.add('is-visible');
+    } else {
+      _homeScrollObserver.observe(s);
+    }
+  });
+}
+
+function syncBeeswarmPills(selector = '[data-bscat]', catsList = activeBeeswarmCats) {
+  const isAll = catsList.length === 3;
+  document.querySelectorAll(selector).forEach(btn => {
+    const cat = btn.dataset.bscat || btn.dataset.brbscat;
     if (cat === 'all') {
       btn.classList.toggle('active-all', isAll);
     } else {
-      const isActive = activeBeeswarmCats.includes(cat);
+      const isActive = catsList.includes(cat);
       btn.classList.toggle('active-cb', isActive && cat === 'commercial_banks');
       btn.classList.toggle('active-db', isActive && cat === 'development_banks');
       btn.classList.toggle('active-fc', isActive && cat === 'finance_companies');
@@ -908,25 +1131,48 @@ function syncBeeswarmPills() {
   });
 }
 
-function renderBeeswarm() {
-  const svg = document.getElementById('beeswarmChart');
+function handleBeeswarmPillClick(cat, catsList) {
+  const allCats = ['commercial_banks', 'development_banks', 'finance_companies'];
+  if (cat === 'all') {
+    return [...allCats];
+  }
+  const next = [...catsList];
+  if (next.length === 3) {
+    return [cat];
+  }
+  const idx = next.indexOf(cat);
+  if (idx >= 0) {
+    if (next.length === 1) return [...allCats];
+    next.splice(idx, 1);
+    return next;
+  }
+  next.push(cat);
+  return allCats.filter(c => next.includes(c));
+}
+
+function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList = activeBeeswarmCats, opts = {}) {
+  const svg = document.getElementById(svgId);
   if (!svg) return;
   const W = chartWidth(svg);
   const isMobile = W < 520;
+  const compact = Boolean(opts.compact);
   const padL = isMobile ? 100 : 160;
   const padR = 20;
-  const padT = 16;
-  const padB = 32;
+  const padT = compact ? 8 : 16;
+  const padB = compact ? 22 : 32;
   const plotW = Math.max(100, W - padL - padR);
 
   const allCats = ['commercial_banks', 'development_banks', 'finance_companies'];
-  const cats = activeBeeswarmCats.length ? activeBeeswarmCats : allCats;
+  const cats = catsList.length ? catsList : allCats;
   const numCats = cats.length;
 
   // Dynamic tier height and logo sizing:
   // When only 1 category is selected, logos are significantly bigger and tier is spacious
   let tierH, r;
-  if (numCats === 1) {
+  if (compact && numCats === 3) {
+    tierH = isMobile ? 54 : 58;
+    r = isMobile ? 6.0 : 7.5;
+  } else if (numCats === 1) {
     tierH = isMobile ? 96 : 130;
     r = isMobile ? 8.5 : 12.0; // 24px diameter badges on desktop, 17px on mobile
   } else if (numCats === 2) {
@@ -1037,7 +1283,7 @@ function renderBeeswarm() {
 
   // Render logo badges
   dots.forEach((d, idx) => {
-    const clipId = `bs-clip-${d.cat}-${idx}`;
+    const clipId = `${svgId}-clip-${d.cat}-${idx}`;
     const imgRadius = r - 0.4;
     const imgSize = imgRadius * 2;
     const imgOffset = -imgRadius;
@@ -1058,7 +1304,7 @@ function renderBeeswarm() {
   svg.setAttribute('height', totalH);
   svg.innerHTML = svgContent;
 
-  const subEl = document.getElementById('beeswarmSub');
+  const subEl = subId ? document.getElementById(subId) : null;
   if (subEl) {
     const tierText = cats.length === 1 ? '1 Tier' : `${cats.length} Tiers`;
     subEl.textContent = `${tierText} · ${allInsts.length} BFIs · ${fmtDate(GLOBAL_LATEST_DATE)}`;
@@ -1071,17 +1317,19 @@ function renderBeeswarm() {
   });
 }
 
-function renderDeviationChart(devCat) {
-  currentDevCat = devCat;
+function renderDeviationChart(devCat, svgId = 'deviationChart', labelId = 'dashAvgLabel') {
+  if (svgId === 'deviationChart') currentDevCat = devCat;
+  else if (svgId === 'brDeviationChart') currentBRDevCat = devCat;
   const catKey = DEV_CAT_MAP[devCat];
   const group = (DATA[catKey] || []).filter(i => i.history && i.history.length > 0 && !i.problematic && !i.excludeFromAvg && !i.inactive);
   if (!group.length) return;
   const avg = group.reduce((s, i) => s + i.history[0].rate, 0) / group.length;
 
-  const lblEl = document.getElementById('dashAvgLabel');
+  const lblEl = document.getElementById(labelId);
   if (lblEl) lblEl.textContent = `${CATEGORY_LABELS[catKey]}s · avg ${avg.toFixed(2)}% · ${fmtDate(GLOBAL_LATEST_DATE)}`;
 
-  const svg = document.getElementById('deviationChart');
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
   const W = chartWidth(svg);
 
   const sorted = [...group].sort((a, b) => a.history[0].rate - b.history[0].rate);
@@ -1152,6 +1400,158 @@ function renderDeviationChart(devCat) {
 
   attachTip(svg, '.dev-bar', 'devTip', bar =>
     `<b>${bar.dataset.name}</b><br>${bar.dataset.rate}% &nbsp;·&nbsp; ${bar.dataset.dev} pp vs avg (${bar.dataset.avg}%)`);
+}
+
+/* ---- Icon-based Upper/Lower Deviation chart (exclusive to Base Rate page) ---- */
+function renderBRIconDeviationChart(devCat) {
+  currentBRDevCat = devCat;
+  const svg = document.getElementById('brDeviationChart');
+  if (!svg) return;
+
+  const catKey = DEV_CAT_MAP[devCat];
+  const group = (DATA[catKey] || []).filter(i => i.history && i.history.length > 0 && !i.problematic && !i.excludeFromAvg && !i.inactive);
+  if (!group.length) return;
+
+  const avg = group.reduce((s, i) => s + i.history[0].rate, 0) / group.length;
+  const sorted = [...group].sort((a, b) => a.history[0].rate - b.history[0].rate);
+  const belowCnt = sorted.filter(i => i.history[0].rate < avg - 0.0001).length;
+  const aboveCnt = sorted.length - belowCnt;
+
+  const lblEl = document.getElementById('brDashAvgLabel');
+  if (lblEl) {
+    lblEl.textContent = `${CATEGORY_LABELS[catKey]}s · avg ${avg.toFixed(2)}% · ${belowCnt} below / ${aboveCnt} above · ${fmtDate(getLatestDateForCategory(catKey))}`;
+  }
+
+  const W = chartWidth(svg);
+  const H = 300;
+  const padL = 44, padR = 14, padT = 22, padB = 22;
+  const plotW = Math.max(120, W - padL - padR);
+  const plotH = H - padT - padB;
+  const midY = padT + plotH / 2;
+
+  const n = sorted.length;
+  const r = W < 400 ? 7.5 : (n <= 18 ? 10.5 : 9.5);
+  const maxHalfH = Math.max(24, (plotH / 2) - r - 6);
+  const maxDev = Math.max(...sorted.map(i => Math.abs(i.history[0].rate - avg)), 0.25);
+
+  let svgContent = '';
+
+  // Upper (below avg / green) and Lower (above avg / red) zones
+  svgContent += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${(plotH / 2).toFixed(1)}" fill="rgba(74, 124, 89, 0.045)" rx="4"/>`;
+  svgContent += `<rect x="${padL}" y="${midY.toFixed(1)}" width="${plotW}" height="${(plotH / 2).toFixed(1)}" fill="rgba(184, 83, 62, 0.045)" rx="4"/>`;
+
+  // Horizontal guide lines
+  const guideDev = maxDev * 0.6;
+  const upY = midY - (guideDev / maxDev) * maxHalfH;
+  const dnY = midY + (guideDev / maxDev) * maxHalfH;
+  svgContent += `<line x1="${padL}" y1="${upY.toFixed(1)}" x2="${padL + plotW}" y2="${upY.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
+  svgContent += `<line x1="${padL}" y1="${dnY.toFixed(1)}" x2="${padL + plotW}" y2="${dnY.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
+  svgContent += `<text x="${padL - 6}" y="${(upY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#4A7C59">-${guideDev.toFixed(2)}</text>`;
+  svgContent += `<text x="${padL - 6}" y="${(dnY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#B8533E">+${guideDev.toFixed(2)}</text>`;
+
+  // Zone headers
+  svgContent += `<text x="${padL + 8}" y="${padT + 12}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#4A7C59" opacity="0.88">▲ BELOW AVG · LOWER RATE</text>`;
+  svgContent += `<text x="${padL + 8}" y="${H - padB - 6}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#B8533E" opacity="0.88">▼ ABOVE AVG · HIGHER RATE</text>`;
+
+  // Average dividing line
+  svgContent += `<line x1="${padL}" y1="${midY.toFixed(1)}" x2="${padL + plotW}" y2="${midY.toFixed(1)}" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.38"/>`;
+  svgContent += `<text x="${padL - 6}" y="${(midY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="var(--ink)">avg</text>`;
+
+  const minX = padL + r + 10;
+  const maxX = padL + plotW - r - 10;
+  const spanX = Math.max(40, maxX - minX);
+  const placed = [];
+  const dots = [];
+
+  sorted.forEach((inst, idx) => {
+    const rate = inst.history[0].rate;
+    const dev = rate - avg;
+    const color = dev <= 0 ? '#4A7C59' : '#B8533E';
+
+    const baseX = n === 1 ? padL + plotW / 2 : minX + (idx / (n - 1)) * spanX;
+    let baseY = midY + (dev / maxDev) * maxHalfH;
+
+    if (dev < -0.005) baseY = Math.min(baseY, midY - r - 3);
+    else if (dev > 0.005) baseY = Math.max(baseY, midY + r + 3);
+
+    const yMinBound = dev < -0.005 ? padT + r + 14 : (dev > 0.005 ? midY + r + 3 : padT + r + 4);
+    const yMaxBound = dev < -0.005 ? midY - r - 3 : (dev > 0.005 ? H - padB - r - 14 : H - padB - r - 4);
+
+    let bestX = baseX;
+    let bestY = Math.min(Math.max(baseY, yMinBound), yMaxBound);
+    let placedOk = false;
+
+    for (let yOff = 0; yOff <= maxHalfH; yOff += r * 0.75) {
+      const yCandidates = yOff === 0 ? [0] : (dev <= 0 ? [-yOff, yOff] : [yOff, -yOff]);
+      for (const dy of yCandidates) {
+        const tryY = bestY + dy;
+        if (tryY < yMinBound || tryY > yMaxBound) continue;
+        for (let xOff = 0; xOff <= r * 3.5; xOff += r * 0.7) {
+          const xCandidates = xOff === 0 ? [0] : [xOff, -xOff];
+          for (const dx of xCandidates) {
+            const tryX = baseX + dx;
+            if (tryX < minX - 4 || tryX > maxX + 4) continue;
+            const hit = placed.some(p => {
+              const pdx = p.x - tryX, pdy = p.y - tryY;
+              return (pdx * pdx + pdy * pdy) < (r * 2.1) * (r * 2.1);
+            });
+            if (!hit) {
+              bestX = tryX;
+              bestY = tryY;
+              placedOk = true;
+              break;
+            }
+          }
+          if (placedOk) break;
+        }
+        if (placedOk) break;
+      }
+      if (placedOk) break;
+    }
+
+    placed.push({ x: bestX, y: bestY });
+    dots.push({ id: inst.id, name: inst.name, rate, dev, color, x: bestX, y: bestY });
+  });
+
+  // Stems from average line to each icon
+  dots.forEach(d => {
+    svgContent += `<line x1="${d.x.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${d.x.toFixed(1)}" y2="${d.y.toFixed(1)}" stroke="${d.color}" stroke-width="1.2" stroke-opacity="0.28"/>`;
+  });
+
+  // Logo icons
+  dots.forEach((d, idx) => {
+    const clipId = `br-dev-clip-${catKey}-${idx}`;
+    const imgR = r - 0.5;
+    const imgSize = imgR * 2;
+    svgContent += `
+      <g class="chart-logo-node brdev-hover" data-idx="${idx}" style="cursor:pointer;--glow:${d.color};" transform="translate(${d.x.toFixed(1)}, ${d.y.toFixed(1)})">
+        <circle cx="0" cy="0" r="${r + 4}" fill="transparent" style="pointer-events:all"/>
+        <circle class="badge-disc" cx="0" cy="0" r="${r}" fill="#FFFFFF"/>
+        <clipPath id="${clipId}">
+          <circle cx="0" cy="0" r="${imgR}"/>
+        </clipPath>
+        <image href="/img/logos/${d.id}.png" x="${(-imgR).toFixed(1)}" y="${(-imgR).toFixed(1)}" width="${imgSize.toFixed(1)}" height="${imgSize.toFixed(1)}" clip-path="url(#${clipId})" preserveAspectRatio="xMidYMid meet" onerror="if(!this.dataset.icoTry){this.dataset.icoTry='1';this.setAttribute('href','/img/logos/${d.id}.ico');}else{this.style.display='none';}"/>
+        <circle class="badge-border" cx="0" cy="0" r="${r}" fill="none" style="stroke:${d.color};stroke-width:1.6px;stroke-opacity:0.85;"/>
+      </g>`;
+  });
+
+  // Avg pill badge on average line
+  const badgeText = `avg ${avg.toFixed(2)}%`;
+  const badgeW = badgeText.length * 6.4 + 14;
+  svgContent += `
+    <rect x="${(padL + plotW - badgeW).toFixed(1)}" y="${(midY - 11).toFixed(1)}" width="${badgeW.toFixed(1)}" height="22" rx="6" fill="var(--ink)"/>
+    <text x="${(padL + plotW - badgeW / 2).toFixed(1)}" y="${(midY + 3.5).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="#C9A961" font-weight="700">${badgeText}</text>`;
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = svgContent;
+
+  attachTip(svg, '.brdev-hover', 'devTip', el => {
+    const d = dots[parseInt(el.dataset.idx)];
+    const sign = d.dev >= 0 ? '+' : '';
+    const zone = d.dev <= 0 ? 'Below avg' : 'Above avg';
+    return `<b>${d.name}</b><br>${d.rate.toFixed(2)}% &nbsp;·&nbsp; ${sign}${d.dev.toFixed(2)} pp (${zone})`;
+  });
 }
 
 /* ---- Spread chart ---- */
@@ -1368,6 +1768,8 @@ function renderBRChart(category = activeCategory) {
   const subEl = document.getElementById('brChartSub');
   if (headingEl) headingEl.textContent = `${CATEGORY_LABELS[category]}`;
   if (subEl) subEl.textContent = `Historical interest rate trend analysis · ${insts.length} BFIs`;
+  const catSelect = document.getElementById('brChartCatSelect');
+  if (catSelect) catSelect.value = category;
 
   const select = document.getElementById('brChartInstSelect');
   if (select) {
@@ -1729,7 +2131,7 @@ function renderDetailPanel(category, inst) {
 
   const extraStatsEl = document.getElementById('chartExtraStats');
   if (extraStatsEl) {
-    extraStatsEl.innerHTML = `Latest Base Rate: <b>${fmtRate(curr.rate)}</b> &nbsp;·&nbsp; Applicable (3M Avg): <b title="${avg3Tip}" style="cursor:help">${fmtRate(avg3)}</b>${spreadText}`;
+    extraStatsEl.innerHTML = `Applicable Rate (3M Avg): <b title="${avg3Tip}" style="cursor:help">${fmtRate(avg3)}</b> &nbsp;·&nbsp; Monthly Rate: <b>${fmtRate(curr.rate)}</b>${spreadText}`;
   }
 
   const tbody = document.getElementById('histEntries');
@@ -1746,8 +2148,8 @@ function renderDetailPanel(category, inst) {
     rowsHTML += `
       <tr>
         <td><strong style="font-family:'IBM Plex Mono',monospace;font-size:13.5px">${fmtDate(h.date)}</strong></td>
+        <td class="num applicable-col-td"><span class="rate-value" style="font-size:15.5px">${appRate !== null ? fmtRate(appRate) : '—'}</span></td>
         <td class="num"><div><span class="rate-value">${fmtRate(h.rate)}</span>${chip}</div></td>
-        <td class="num"><span class="rate-value" style="font-size:15px">${appRate !== null ? fmtRate(appRate) : '—'}</span></td>
         <td class="num"><span class="rate-value" style="font-size:15px">${spVal}</span></td>
       </tr>`;
   });
@@ -1800,6 +2202,23 @@ function selectInstitutionHistory(category, id) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+function applyBRViewVisibility(cat = activeSubTab || activeCategory || 'commercial_banks') {
+  const overviewEl = document.getElementById('brOverviewSection');
+  const listViews = document.getElementById('listViews');
+  const chartView = document.getElementById('brChartView');
+  if (activeBRView === 'data') {
+    if (overviewEl) overviewEl.style.display = 'block';
+    if (listViews) listViews.style.display = 'block';
+    if (chartView) chartView.style.display = 'none';
+    renderBaseRateAnalytics();
+  } else {
+    if (overviewEl) overviewEl.style.display = 'none';
+    if (listViews) listViews.style.display = 'none';
+    if (chartView) chartView.style.display = 'block';
+    renderBRChart(cat);
+  }
+}
+
 function showListViews() {
   const histViewEl = document.getElementById('historyView');
   if (histViewEl) {
@@ -1813,16 +2232,7 @@ function showListViews() {
   const subNavEl = document.getElementById('subNav');
   if (subNavEl) subNavEl.style.display = '';
 
-  const listViews = document.getElementById('listViews');
-  const chartView = document.getElementById('brChartView');
-  if (activeBRView === 'data') {
-    if (listViews) listViews.style.display = 'block';
-    if (chartView) chartView.style.display = 'none';
-  } else {
-    if (listViews) listViews.style.display = 'none';
-    if (chartView) chartView.style.display = 'block';
-    renderBRChart(activeCategory);
-  }
+  applyBRViewVisibility(activeCategory);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -1849,36 +2259,47 @@ function updateAsofStatus(cat) {
   const dashEl = document.getElementById('dataAsOf');
   if (dashEl) dashEl.innerHTML = `${overallDot}${overallText}`;
 
-  // Category specific tab status
-  const targetCat = cat || activeSubTab || 'commercial_banks';
-  const items = (DATA[targetCat] || []).filter(i => !i.inactive);
-  const totalInCat = items.length;
-  const catLatestDate = getLatestDateForCategory(targetCat);
-  const updatedInCat = catLatestDate ? items.filter(i => i.history[0] && i.history[0].date >= catLatestDate).length : totalInCat;
-  const pendingInCat = totalInCat - updatedInCat;
-
-  const catDot = pendingInCat > 0 ? '<span class="asof-dot blinking"></span>' : '<span class="asof-dot"></span>';
-  const catText = `${fmtDate(catLatestDate)} Rates · ${updatedInCat} Updated, ${pendingInCat} Pending`;
-
   const dataEl = document.getElementById('dataAsOfData');
-  if (dataEl) dataEl.innerHTML = `${catDot}${catText}`;
+  if (dataEl) dataEl.innerHTML = `${overallDot}${overallText}`;
 }
 
-/* ---- Sub-nav category pills ---- */
+/* ---- Sub-nav category pills (inside Base Rate table panel) ---- */
 function setActiveSubTab(tab, opts = {}) {
   sortState = { col: null, dir: null };
   activeSubTab = tab;
   activeCategory = tab;
-  document.querySelectorAll('.cat-pill-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === tab));
+  document.querySelectorAll('#brTableCatNav .cat-pill-btn[data-cat], #subNav .cat-pill-btn[data-cat]').forEach(b => b.classList.toggle('active', b.dataset.cat === tab));
   document.querySelectorAll('.tab-view').forEach(v => {
     const isMatch = v.dataset.tabView === tab;
     v.classList.toggle('active', isMatch);
     v.style.display = isMatch ? '' : 'none';
   });
+
+  const headEl = document.getElementById('brOverviewHeading');
+  if (headEl) headEl.textContent = `Base Rate & Interest Spread of ${CAT_LABELS[tab] || 'Commercial Banks'} in Nepal`;
+  const brChartCatSel = document.getElementById('brChartCatSelect');
+  if (brChartCatSel) brChartCatSel.value = tab;
+
+  const brSearch = document.getElementById('brGlobalSearchInput');
+  if (brSearch) {
+    brSearch.value = '';
+    brSearch.placeholder = tab === 'finance_companies' ? 'Search company…' : 'Search bank…';
+    applySearch(tab, '');
+  }
+
+  const DEV_BY_CAT = { commercial_banks: 'cb', development_banks: 'db', finance_companies: 'fc' };
+  currentBRDevCat = DEV_BY_CAT[tab] || 'cb';
+
   updateAsofStatus(tab);
 
   if (activeBRView === 'chart') {
     renderBRChart(tab);
+  } else {
+    const pageDataEl = document.getElementById('pageData');
+    if (pageDataEl && pageDataEl.classList.contains('active')) {
+      syncBRDevPills(currentBRDevCat);
+      renderBRIconDeviationChart(currentBRDevCat);
+    }
   }
 
   if (opts.pushState !== false && (currentPage === 'base_rate_spread' || currentPage === 'base_rate' || currentPage === 'interest_spread')) {
@@ -2471,6 +2892,12 @@ function renderQuarterlyChart(category, qData, cfg, latestQ) {
 
 /* ---- Page navigation ---- */
 function navigateTo(page, opts = {}) {
+  if (page === 'dashboard' && !ENABLED_PAGES.home) {
+    page = 'base_rate_spread';
+  }
+  if (page === 'quarterly_indicators' && !ENABLED_PAGES.quarterly_indicators) {
+    page = 'base_rate_spread';
+  }
   currentPage = page;
 
   document.querySelectorAll('.nav-link').forEach(l => {
@@ -2481,6 +2908,7 @@ function navigateTo(page, opts = {}) {
 
   const isDataPage = page === 'base_rate' || page === 'interest_spread' || page === 'base_rate_spread';
   const isQuarterlyPage = page === 'quarterly_indicators';
+  const isArticlesPage = page === 'articles';
   const isComingSoon = page === 'npl' || page === 'capital_adequacy' || page === 'loans_deposits';
   const histView = document.getElementById('historyView');
   const histActive = histView ? histView.classList.contains('active') : false;
@@ -2492,6 +2920,8 @@ function navigateTo(page, opts = {}) {
   if (document.getElementById('pageQuarterly')) {
     document.getElementById('pageQuarterly').classList.toggle('active', isQuarterlyPage);
   }
+  const pageArticles = document.getElementById('pageArticles');
+  if (pageArticles) pageArticles.classList.toggle('active', isArticlesPage);
   const pageCS = document.getElementById('pageComingSoon');
   if (pageCS) pageCS.classList.toggle('active', isComingSoon);
 
@@ -2509,21 +2939,19 @@ function navigateTo(page, opts = {}) {
     if (brDataContainer) brDataContainer.style.display = 'block';
     const brControlsHeader = document.getElementById('brControlsHeader');
     if (brControlsHeader) brControlsHeader.style.display = 'flex';
-    const listViews = document.getElementById('listViews');
-    const chartView = document.getElementById('brChartView');
-    if (activeBRView === 'data') {
-      if (listViews) listViews.style.display = 'block';
-      if (chartView) chartView.style.display = 'none';
-    } else {
-      if (listViews) listViews.style.display = 'none';
-      if (chartView) chartView.style.display = 'block';
-      renderBRChart(activeSubTab || 'commercial_banks');
-    }
     if (subNav) subNav.style.display = '';
     applyIndicatorUI(page);
     setActiveSubTab(activeSubTab || 'commercial_banks', { pushState: false });
+    applyBRViewVisibility(activeSubTab || 'commercial_banks');
   } else if (isQuarterlyPage) {
     renderQuarterlyView(activeQCat || 'commercial_banks');
+  } else if (isArticlesPage) {
+    if (opts.articleSlug) {
+      openArticle(opts.articleSlug, { pushState: false });
+    } else {
+      closeArticle({ pushState: false });
+      renderArticlesList(activeArticleFilter, articleSearchQuery);
+    }
   } else if (isComingSoon) {
     const labels = { npl: 'NPL data', capital_adequacy: 'Capital Adequacy data', loans_deposits: 'Loans & Deposits data' };
     const csTitle = document.getElementById('comingSoonTitle');
@@ -2532,12 +2960,409 @@ function navigateTo(page, opts = {}) {
     if (csLabel) csLabel.textContent = labels[page] || 'this data';
   }
 
-  if (opts.pushState !== false && (page === 'dashboard' || isDataPage || isQuarterlyPage)) {
-    const url = urlForPage(page, page === 'quarterly_indicators' ? activeQCat : activeSubTab);
+  if (opts.pushState !== false && (page === 'dashboard' || isDataPage || isQuarterlyPage || isArticlesPage)) {
+    const articleSlugParam = (isArticlesPage && document.getElementById('articleDetailView') && document.getElementById('articleDetailView').style.display !== 'none') ? activeArticleSlug : null;
+    const url = urlForPage(page, page === 'quarterly_indicators' ? activeQCat : activeSubTab, opts.articleSlug || articleSlugParam);
     if (location.pathname !== url) history.pushState(null, '', url);
   }
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ========= ARTICLES / INSIGHTS ENGINE ========= */
+function renderArticlesList(filter = 'all', query = '') {
+  activeArticleFilter = filter;
+  articleSearchQuery = query;
+
+  const grid = document.getElementById('articlesGrid');
+  if (!grid) return;
+
+  const q = (query || '').trim().toLowerCase();
+  const filtered = (ARTICLES_DATA || []).filter(art => {
+    const matchesFilter = (filter === 'all' || art.category_slug === filter);
+    const matchesQuery = !q || (
+      (art.title && art.title.toLowerCase().includes(q)) ||
+      (art.excerpt && art.excerpt.toLowerCase().includes(q)) ||
+      (art.category && art.category.toLowerCase().includes(q))
+    );
+    return matchesFilter && matchesQuery;
+  });
+
+  const allCountEl = document.getElementById('artCount-all');
+  if (allCountEl && ARTICLES_DATA) allCountEl.textContent = ARTICLES_DATA.length;
+
+  document.querySelectorAll('[data-artfilter]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.artfilter === filter);
+  });
+
+  if (filtered.length === 0) {
+    if (!ARTICLES_DATA || ARTICLES_DATA.length === 0) {
+      const existingCards = grid.querySelectorAll('.article-card');
+      if (existingCards.length > 0) {
+        existingCards.forEach(card => {
+          card.onclick = () => openArticle(card.dataset.slug);
+        });
+        return;
+      }
+    }
+    grid.innerHTML = `
+      <div style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; border: 1.5px dashed var(--line); border-radius: 16px; background: var(--card-bg);">
+        <div style="font-size: 28px; margin-bottom: 8px;">🔍</div>
+        <div style="font-family: 'Fraunces', serif; font-size: 19px; color: var(--ink); margin-bottom: 6px;">No articles found</div>
+        <div style="font-size: 13.5px; color: var(--slate);">Try clearing your search query or selecting a different category filter.</div>
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = filtered.map(art => renderArticleCard(art)).join('');
+
+  // Attach click listeners to cards
+  grid.querySelectorAll('.article-card').forEach(card => {
+    card.addEventListener('click', () => {
+      openArticle(card.dataset.slug);
+    });
+  });
+}
+
+function renderArticleCard(art) {
+  const tagClass = art.category_slug || 'banking-guides';
+  const featBadge = art.featured ? '<span class="article-featured-badge">Featured</span>' : '';
+  const featClass = art.featured ? ' featured' : '';
+  
+  return `
+    <article class="article-card${featClass}" data-slug="${esc(art.slug)}">
+      <div class="article-card-header">
+        <span class="article-tag ${esc(tagClass)}">${esc(art.category)}</span>
+        ${featBadge}
+      </div>
+      <h2 class="article-card-title">${esc(art.title)}</h2>
+      <p class="article-card-excerpt">${esc(art.excerpt)}</p>
+      <div class="article-card-footer">
+        <div class="article-meta-info">
+          <span>${esc(art.date_nepali || art.date)}</span>
+          <span class="article-meta-dot">·</span>
+          <span>${esc(art.read_time)}</span>
+        </div>
+        <span class="article-read-btn">
+          Read Guide
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+        </span>
+      </div>
+    </article>
+  `;
+}
+
+function openArticle(slug, opts = {}) {
+  const art = (ARTICLES_DATA || []).find(a => a.slug === slug || a.id === slug);
+  if (!art) {
+    navigateTo('articles');
+    return;
+  }
+
+  activeArticleSlug = art.slug;
+  const listEl = document.getElementById('articlesListView');
+  const detailEl = document.getElementById('articleDetailView');
+  const contentEl = document.getElementById('articleReaderContent');
+
+  if (listEl) listEl.style.display = 'none';
+  if (detailEl) detailEl.style.display = 'block';
+
+  let takeawaysHtml = '';
+  if (art.takeaways && art.takeaways.length > 0) {
+    takeawaysHtml = `
+      <div class="article-takeaways-box">
+        <div class="article-takeaways-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"></path></svg>
+          Key Takeaways
+        </div>
+        <ul>
+          ${art.takeaways.map(t => `<li>${esc(t)}</li>`).join('')}
+        </ul>
+      </div>
+    `;
+  }
+
+  const tagClass = art.category_slug || 'banking-guides';
+
+  const alreadyRendered = Boolean(contentEl && contentEl.querySelector('#verticalTimeline') && slug === 'development-of-banking-in-nepal');
+
+  if (contentEl && !alreadyRendered) {
+    contentEl.classList.toggle('has-timeline-layout', Boolean(art.content && art.content.includes('article-timeline-layout')));
+    contentEl.innerHTML = `
+      <div class="article-reader-header">
+        <div class="article-reader-meta">
+          <span class="article-tag ${esc(tagClass)}">${esc(art.category)}</span>
+        </div>
+        <h1 class="article-reader-title">${esc(art.title)}</h1>
+        <div class="article-reader-subinfo">
+          <span>${esc(art.read_time || '')}</span>
+        </div>
+      </div>
+
+      ${takeawaysHtml}
+
+      <div class="article-body">
+        ${art.content}
+      </div>
+
+      <div class="article-footer-nav">
+        <button class="back-link" id="articleBottomBackBtn" style="margin-bottom:0">← Back to all articles</button>
+        <button class="article-share-btn" id="articleShareBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <span>Share / Copy Link</span>
+        </button>
+      </div>
+    `;
+  }
+
+  document.getElementById('articleBottomBackBtn')?.addEventListener('click', () => closeArticle());
+  document.getElementById('articleShareBtn')?.addEventListener('click', () => {
+    const shareUrl = `${window.location.origin}/articles/${art.slug}/`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        const btnSpan = document.querySelector('#articleShareBtn span');
+        if (btnSpan) {
+          const prev = btnSpan.textContent;
+          btnSpan.textContent = 'Link Copied!';
+          setTimeout(() => { btnSpan.textContent = prev; }, 2000);
+        }
+      });
+    }
+  });
+
+  if (contentEl && contentEl.querySelector('#verticalTimeline')) {
+    initInteractiveTimeline();
+  }
+
+  if (opts.pushState !== false) {
+    const url = urlForPage('articles', null, art.slug);
+    if (location.pathname !== url) history.pushState(null, '', url);
+  }
+
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ========= INTERACTIVE VERTICAL TIMELINE CONTROLLER ========= */
+window.toggleTimelineDeepDive = function(btn) {
+  if (!btn) return;
+  const now = Date.now();
+  if (btn._lastToggle && (now - btn._lastToggle) < 300) return;
+  btn._lastToggle = now;
+
+  const item = btn.closest('.v-timeline-item');
+  if (!item) return;
+  const isExp = item.classList.toggle('expanded');
+  const expBtn = item.querySelector('.v-expand-btn');
+  if (expBtn) {
+    expBtn.textContent = isExp ? 'Minimize ▲' : 'Read Deep Dive ▼';
+    expBtn.style.borderColor = isExp ? 'var(--gold, #c9a961)' : '';
+    expBtn.style.color = isExp ? 'var(--gold, #c9a961)' : '';
+    expBtn.style.background = isExp ? 'rgba(201, 169, 97, 0.12)' : '';
+  }
+  const details = item.querySelector('.v-timeline-details');
+  if (details) {
+    if (isExp) {
+      details.style.maxHeight = '10000px';
+      details.style.opacity = '1';
+      details.style.display = 'block';
+      details.style.marginTop = '16px';
+      details.style.paddingTop = '16px';
+      details.style.borderTop = '1px dashed var(--line, #e2e8f0)';
+    } else {
+      details.style.maxHeight = '0px';
+      details.style.opacity = '0';
+      details.style.display = 'none';
+      details.style.marginTop = '0px';
+      details.style.paddingTop = '0px';
+      details.style.borderTop = 'none';
+    }
+  }
+};
+
+window.toggleAllDeepDives = function(btn) {
+  if (!btn) return;
+  const now = Date.now();
+  if (btn._lastToggle && (now - btn._lastToggle) < 300) return;
+  btn._lastToggle = now;
+
+  const timeline = document.getElementById('verticalTimeline');
+  if (!timeline) return;
+  const items = Array.from(timeline.querySelectorAll('.v-timeline-item'));
+  const isExpanding = !timeline.classList.contains('all-expanded');
+  timeline.classList.toggle('all-expanded', isExpanding);
+  items.forEach(item => {
+    item.classList.toggle('expanded', isExpanding);
+    const expBtn = item.querySelector('.v-expand-btn');
+    if (expBtn) {
+      expBtn.textContent = isExpanding ? 'Minimize ▲' : 'Read Deep Dive ▼';
+      expBtn.style.borderColor = isExpanding ? 'var(--gold, #c9a961)' : '';
+      expBtn.style.color = isExpanding ? 'var(--gold, #c9a961)' : '';
+      expBtn.style.background = isExpanding ? 'rgba(201, 169, 97, 0.12)' : '';
+    }
+    const details = item.querySelector('.v-timeline-details');
+    if (details) {
+      if (isExpanding) {
+        details.style.maxHeight = '10000px';
+        details.style.opacity = '1';
+        details.style.display = 'block';
+        details.style.marginTop = '16px';
+        details.style.paddingTop = '16px';
+        details.style.borderTop = '1px dashed var(--line, #e2e8f0)';
+      } else {
+        details.style.maxHeight = '0px';
+        details.style.opacity = '0';
+        details.style.display = 'none';
+        details.style.marginTop = '0px';
+        details.style.paddingTop = '0px';
+        details.style.borderTop = 'none';
+      }
+    }
+  });
+  if (btn) btn.textContent = isExpanding ? 'Collapse All Details ▴' : 'Expand All Details ▾';
+};
+
+// Global delegation only for elements without inline onclick
+document.addEventListener('click', (e) => {
+  const expandBtn = e.target.closest('.v-expand-btn');
+  if (expandBtn && !expandBtn.hasAttribute('onclick')) {
+    e.stopPropagation();
+    window.toggleTimelineDeepDive(expandBtn);
+    return;
+  }
+  const toggleAllBtn = e.target.closest('#btnToggleAllDeepDives, .v-mini-toggle-all');
+  if (toggleAllBtn && !toggleAllBtn.hasAttribute('onclick')) {
+    e.stopPropagation();
+    window.toggleAllDeepDives(toggleAllBtn);
+    return;
+  }
+});
+
+function initInteractiveTimeline() {
+  const timeline = document.getElementById('verticalTimeline');
+  if (!timeline) return;
+
+  const items = Array.from(timeline.querySelectorAll('.v-timeline-item'));
+  const miniBar = document.getElementById('miniTimelineBar');
+  const miniFill = document.getElementById('miniTrackFill');
+  const checkpoints = Array.from(document.querySelectorAll('#miniCheckpoints .v-checkpoint-node, #miniCheckpoints .checkpoint-node'));
+
+  // Ensure card header cursor
+  items.forEach(item => {
+    const cardHeader = item.querySelector('.v-card-header');
+    if (cardHeader) {
+      cardHeader.style.cursor = 'default';
+    }
+  });
+
+  function updateCheckpoints(activeIdx, progressPct) {
+    checkpoints.forEach((node, idx) => {
+      node.classList.toggle('active', idx === activeIdx);
+      node.classList.toggle('passed', idx < activeIdx);
+    });
+
+    if (miniFill) {
+      const pct = Math.min(Math.max(progressPct, 0), 100);
+      const isMobile = window.innerWidth <= 860;
+      if (isMobile) {
+        miniFill.style.width = `${pct}%`;
+        miniFill.style.height = '100%';
+      } else {
+        miniFill.style.height = `${pct}%`;
+        miniFill.style.width = '100%';
+      }
+    }
+  }
+
+  // Click on checkpoint node to smooth scroll
+  checkpoints.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetId = btn.dataset.target;
+      const targetEl = document.getElementById(targetId);
+      if (targetEl) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        targetEl.classList.add('active-highlight');
+        setTimeout(() => targetEl.classList.remove('active-highlight'), 1800);
+      }
+    });
+  });
+
+  // Scrollspy & Continuous Progress Calculation
+  if (window._timelineScrollHandler) {
+    window.removeEventListener('scroll', window._timelineScrollHandler);
+    window._timelineScrollHandler = null;
+  }
+
+  let _scrollSpyTicking = false;
+  window._timelineScrollHandler = () => {
+    if (!_scrollSpyTicking) {
+      window.requestAnimationFrame(() => {
+        if (miniBar) {
+          miniBar.classList.toggle('scrolled', window.scrollY > 100);
+        }
+
+        const focalLine = 190;
+        const visibleItems = items.filter(it => !it.classList.contains('hidden'));
+        const n = visibleItems.length;
+
+        let activeIdx = 0;
+        let progressPct = 0;
+
+        if (n > 0) {
+          const firstRect = visibleItems[0].getBoundingClientRect();
+          const lastRect = visibleItems[n - 1].getBoundingClientRect();
+
+          if (firstRect.top > focalLine) {
+            activeIdx = 0;
+            progressPct = 0;
+          } else if (lastRect.top <= focalLine) {
+            activeIdx = n - 1;
+            progressPct = 100;
+          } else {
+            for (let i = 0; i < n - 1; i++) {
+              const rA = visibleItems[i].getBoundingClientRect();
+              const rB = visibleItems[i + 1].getBoundingClientRect();
+              if (rA.top <= focalLine && rB.top > focalLine) {
+                activeIdx = i;
+                const span = rB.top - rA.top;
+                const passed = focalLine - rA.top;
+                const frac = span > 0 ? Math.min(Math.max(passed / span, 0), 1) : 0;
+                progressPct = ((i + frac) / (n - 1)) * 100;
+                break;
+              }
+            }
+          }
+        }
+
+        updateCheckpoints(activeIdx, progressPct);
+        _scrollSpyTicking = false;
+      });
+      _scrollSpyTicking = true;
+    }
+  };
+
+  window.addEventListener('scroll', window._timelineScrollHandler, { passive: true });
+  // Initial sync
+  updateCheckpoints(0, 0);
+}
+
+function closeArticle(opts = {}) {
+  activeArticleSlug = null;
+  if (window._timelineScrollHandler) {
+    window.removeEventListener('scroll', window._timelineScrollHandler);
+    window._timelineScrollHandler = null;
+  }
+  const listEl = document.getElementById('articlesListView');
+  const detailEl = document.getElementById('articleDetailView');
+
+  if (detailEl) detailEl.style.display = 'none';
+  if (listEl) listEl.style.display = 'block';
+
+  if (opts.pushState !== false) {
+    const url = urlForPage('articles');
+    if (location.pathname !== url) history.pushState(null, '', url);
+  }
 }
 
 /* ---- Search ---- */
@@ -2591,34 +3416,44 @@ function init() {
     btn.addEventListener('click', e => { e.preventDefault(); navigateTo(btn.dataset.page); });
   });
 
-  // Sub-nav category pills
-  document.querySelectorAll('.cat-pill-btn').forEach(btn => {
+  // Table category pills (Base Rate & Spread)
+  document.querySelectorAll('#brTableCatNav .cat-pill-btn[data-cat], #subNav .cat-pill-btn[data-cat]').forEach(btn => {
     btn.addEventListener('click', e => {
       e.preventDefault();
       if (!btn.classList.contains('is-disabled')) setActiveSubTab(btn.dataset.cat);
     });
   });
 
+  const brChartCatSel = document.getElementById('brChartCatSelect');
+  if (brChartCatSel) {
+    brChartCatSel.addEventListener('change', e => setActiveSubTab(e.target.value));
+  }
+
+  const brGuideLink = document.getElementById('brGuideLink');
+  if (brGuideLink) {
+    brGuideLink.addEventListener('click', e => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        navigateTo('articles', { articleSlug: 'what-is-base-rate-nepal-banks' });
+      }
+    });
+  }
+
   // Search inputs
   document.querySelectorAll('[data-search]').forEach(input => {
     input.addEventListener('input', e => applySearch(input.dataset.search, e.target.value));
   });
+  const brGlobalSearch = document.getElementById('brGlobalSearchInput');
+  if (brGlobalSearch) {
+    brGlobalSearch.addEventListener('input', e => applySearch(activeSubTab || activeCategory || 'commercial_banks', e.target.value));
+  }
 
-  // Base Rate view switcher (Data View vs Chart View)
+  // Base Rate view switcher (Overview vs Compare Banks)
   document.querySelectorAll('[data-brview]').forEach(btn => {
     btn.addEventListener('click', () => {
       activeBRView = btn.dataset.brview;
       document.querySelectorAll('[data-brview]').forEach(b => b.classList.toggle('active', b.dataset.brview === activeBRView));
-      const listViews = document.getElementById('listViews');
-      const chartView = document.getElementById('brChartView');
-      if (activeBRView === 'data') {
-        if (listViews) listViews.style.display = 'block';
-        if (chartView) chartView.style.display = 'none';
-      } else {
-        if (listViews) listViews.style.display = 'none';
-        if (chartView) chartView.style.display = 'block';
-        renderBRChart(activeSubTab || activeCategory);
-      }
+      applyBRViewVisibility(activeSubTab || activeCategory);
     });
   });
 
@@ -2700,56 +3535,31 @@ function init() {
     });
   }
 
-  // Dashboard beeswarm chart category filter pills (Excel Slicer behavior)
-  document.querySelectorAll('[data-bscat]').forEach(btn => {
+  // Home Digital Payments mode switcher (Amount vs Transaction Count)
+  document.querySelectorAll('[data-digmode]').forEach(btn => {
     btn.addEventListener('click', () => {
-      const cat = btn.dataset.bscat;
-      const allCats = ['commercial_banks', 'development_banks', 'finance_companies'];
+      activeMacroDigitalMode = btn.dataset.digmode;
+      document.querySelectorAll('[data-digmode]').forEach(b => b.classList.toggle('active', b.dataset.digmode === activeMacroDigitalMode));
+      if (MACRO_DATA) renderMacroDigital(MACRO_DATA);
+    });
+  });
 
-      if (cat === 'all') {
-        // Reset to all categories
-        activeBeeswarmCats = [...allCats];
-      } else {
-        if (activeBeeswarmCats.length === 3) {
-          // If all were active, single click isolates only the clicked category
-          activeBeeswarmCats = [cat];
-        } else {
-          const idx = activeBeeswarmCats.indexOf(cat);
-          if (idx >= 0) {
-            if (activeBeeswarmCats.length === 1) {
-              // Clicking the only active category toggles back to All
-              activeBeeswarmCats = [...allCats];
-            } else {
-              // Remove this category from multi-selection
-              activeBeeswarmCats.splice(idx, 1);
-            }
-          } else {
-            // Add category to multi-selection
-            activeBeeswarmCats.push(cat);
-            // Maintain canonical tier order
-            activeBeeswarmCats = allCats.filter(c => activeBeeswarmCats.includes(c));
-          }
-        }
+  // Home CTA & explore strip SPA links
+  document.querySelectorAll('[data-home-nav]').forEach(link => {
+    link.addEventListener('click', e => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        navigateTo(link.dataset.homeNav);
       }
-      syncBeeswarmPills();
-      renderBeeswarm();
     });
   });
 
-  // Dashboard deviation chart category pills
-  document.querySelectorAll('[data-devcat]').forEach(btn => {
+  // Base Rate page deviation chart category pills
+  document.querySelectorAll('[data-brdevcat]').forEach(btn => {
     btn.addEventListener('click', () => {
-      currentDevCat = btn.dataset.devcat;
-      document.querySelectorAll('[data-devcat]').forEach(b => b.className = 'dash-cat-pill');
-      btn.classList.add('active-' + currentDevCat);
-      renderDeviationChart(currentDevCat);
-    });
-  });
-
-  // Dashboard scatter chart category pills
-  document.querySelectorAll('[data-scatcat]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      if (!btn.disabled) renderScatter(btn.dataset.scatcat);
+      currentBRDevCat = btn.dataset.brdevcat;
+      syncBRDevPills(currentBRDevCat);
+      renderBRIconDeviationChart(currentBRDevCat);
     });
   });
 
@@ -2795,19 +3605,68 @@ function init() {
     });
   });
 
+  // Article filter pills
+  document.querySelectorAll('[data-artfilter]').forEach(btn => {
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      renderArticlesList(btn.dataset.artfilter, articleSearchQuery);
+    });
+  });
+
+  // Article search input
+  const artSearch = document.getElementById('articleSearchInput');
+  if (artSearch) {
+    artSearch.addEventListener('input', e => {
+      renderArticlesList(activeArticleFilter, e.target.value);
+    });
+  }
+
+  // Article top back button
+  const artBackBtn = document.getElementById('articleBackBtn');
+  if (artBackBtn) {
+    artBackBtn.addEventListener('click', e => {
+      e.preventDefault();
+      closeArticle();
+    });
+  }
+
+  // Pre-rendered article cards listener
+  document.querySelectorAll('.article-card').forEach(card => {
+    card.addEventListener('click', () => {
+      openArticle(card.dataset.slug);
+    });
+  });
+
+  if (!ENABLED_PAGES.quarterly_indicators && location.pathname.includes('quarterly-indicators')) {
+    history.replaceState(null, '', urlForPage('base_rate_spread', activeSubTab));
+  }
   applyIndicatorUI(currentIndicator);
-  navigateTo(currentPage, { pushState: false });
-  if (currentPage === 'quarterly_indicators') renderQuarterlyView(activeQCat);
-  else if (currentPage !== 'dashboard') setActiveSubTab(activeSubTab, { pushState: false });
+  navigateTo(currentPage, { pushState: false, articleSlug: _initialLoc.articleSlug });
+  if (currentPage === 'quarterly_indicators' && ENABLED_PAGES.quarterly_indicators) {
+    renderQuarterlyView(activeQCat);
+  } else if (currentPage === 'articles') {
+    if (_initialLoc.articleSlug) openArticle(_initialLoc.articleSlug, { pushState: false });
+    else renderArticlesList(activeArticleFilter, articleSearchQuery);
+  }
+
+  if (document.getElementById('verticalTimeline')) {
+    initInteractiveTimeline();
+  }
 }
 
 /* ---- Browser back/forward across indicator + category URLs ---- */
 window.addEventListener('popstate', () => {
   if (!DATA) return;
   const loc = parseLocationPath();
-  navigateTo(loc.page, { pushState: false });
-  if (loc.page === 'quarterly_indicators') renderQuarterlyView(loc.category);
-  else if (loc.page !== 'dashboard') setActiveSubTab(loc.category, { pushState: false });
+  navigateTo(loc.page, { pushState: false, articleSlug: loc.articleSlug });
+  if (loc.page === 'quarterly_indicators') {
+    renderQuarterlyView(loc.category);
+  } else if (loc.page === 'articles') {
+    if (loc.articleSlug) openArticle(loc.articleSlug, { pushState: false });
+    else closeArticle({ pushState: false });
+  } else if (loc.page !== 'dashboard') {
+    setActiveSubTab(loc.category, { pushState: false });
+  }
 });
 
 /* ---- Debounced re-render on resize (width changes only, so mobile
@@ -2827,15 +3686,19 @@ window.addEventListener('resize', () => {
     } else if (document.getElementById('historyView') && document.getElementById('historyView').classList.contains('active') && activeInstId) {
       const inst = DATA[activeCategory]?.find(i => i.id === activeInstId);
       if (inst) renderDetailPanel(activeCategory, inst);
-    } else if (activeBRView === 'chart') {
-      drawBRRobinhoodChart();
+    } else if (currentPage === 'base_rate_spread' || currentPage === 'base_rate' || currentPage === 'interest_spread') {
+      if (activeBRView === 'chart') {
+        drawBRRobinhoodChart();
+      } else {
+        renderBaseRateAnalytics();
+      }
     }
   }, 150);
 });
 
 function getRelativeDataPath() {
   const parts = location.pathname.split('/').filter(p => p && !p.endsWith('.html'));
-  const slugs = new Set(['base-rate-spread', 'quarterly-indicators', 'base-rate', 'interest-spread']);
+  const slugs = new Set(['base-rate-spread', 'quarterly-indicators', 'base-rate', 'interest-spread', 'articles']);
   const idx = parts.findIndex(p => slugs.has(p));
   if (idx >= 0) {
     const stepsBack = parts.length - idx;
@@ -2848,13 +3711,14 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
+  const qs = '?v=9.9';
   const candidateUrls = [
-    `${relPath}${file}`,
-    `${base}data/${file}`,
-    `data/${file}`,
-    `/data/${file}`,
-    `./data/${file}`,
-    `../../data/${file}`
+    `${relPath}${file}${qs}`,
+    `${base}data/${file}${qs}`,
+    `data/${file}${qs}`,
+    `/data/${file}${qs}`,
+    `./data/${file}${qs}`,
+    `../../data/${file}${qs}`
   ];
   for (const url of candidateUrls) {
     try {
@@ -2878,8 +3742,10 @@ async function fetchMonthlyData() {
 Promise.all([
   fetchMonthlyData().catch(() => ({})),
   fetchJSON('reference.json').catch(() => ({})),
-  fetchJSON('quarterly-indicators.json').catch(() => ({}))
-]).then(([monthlyData, refData, qData]) => {
+  ENABLED_PAGES.quarterly_indicators ? fetchJSON('quarterly-indicators.json').catch(() => ({})) : Promise.resolve({}),
+  fetchJSON('articles.json').catch(() => ([])),
+  ENABLED_PAGES.home ? fetchJSON('macro.json').catch(() => null) : Promise.resolve(null)
+]).then(([monthlyData, refData, qData, articlesData, macroData]) => {
   const baseData = { commercial_banks: [], development_banks: [], finance_companies: [] };
   const spreadData = { commercial_banks: [], development_banks: [], finance_companies: [] };
 
@@ -2938,6 +3804,8 @@ Promise.all([
     });
   });
   QUARTERLY_DATA = cleanQData;
+  ARTICLES_DATA = Array.isArray(articlesData) ? articlesData : [];
+  MACRO_DATA = macroData || null;
 
   GLOBAL_LATEST_DATE = getMostRecentDate();
 
