@@ -343,7 +343,14 @@ function sortItems(category) {
     return { base: b, spread: s, name: b.name, id: b.id };
   });
 
-  if (!sortState.col) return combined.sort((a,b) => a.name.localeCompare(b.name));
+  if (!sortState.col) {
+    return combined.sort((a, b) => {
+      const da = (a.base.history && a.base.history[0] && a.base.history[0].date) || '';
+      const db = (b.base.history && b.base.history[0] && b.base.history[0].date) || '';
+      if (da !== db) return db.localeCompare(da);
+      return a.name.localeCompare(b.name);
+    });
+  }
 
   if (sortState.col === 'name') {
     return combined.sort((a,b) => sortState.dir === 'desc' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name));
@@ -407,6 +414,7 @@ function renderUnifiedList(category) {
   attachSortHandlers(category);
 
   const catLatestDate = getLatestDateForCategory(category);
+  const refLatestDate = GLOBAL_LATEST_DATE || catLatestDate;
   items.forEach(item => {
     const inst = item.base;
     if (!inst || !inst.history || !inst.history.length) return;
@@ -418,9 +426,10 @@ function renderUnifiedList(category) {
     const avgChg = avg3Change(inst.history);
     const avgChip = avgChg !== undefined ? trendChip(avg3, avg3 - avgChg) : '';
     const isPending = Boolean(catLatestDate && curr.date < catLatestDate);
-    const statusDot = isPending 
-      ? `<span class="status-dot-indicator yellow" title="${fmtDate(catLatestDate)} pending — displaying ${fmtDate(curr.date)} disclosure"></span><span class="stale-month-badge">${fmtDate(curr.date)}</span>` 
-      : `<span class="status-dot-indicator green" title="${fmtDate(catLatestDate)} disclosure up to date"></span>`;
+    const isGlobalLatest = Boolean(refLatestDate && curr.date >= refLatestDate);
+    const statusDot = isGlobalLatest
+      ? `<span class="status-dot-indicator green" title="${fmtDate(curr.date)} disclosure up to date"></span><span class="stale-month-badge fresh-month-badge">${fmtDate(curr.date)}</span>`
+      : `<span class="status-dot-indicator yellow" title="${fmtDate(refLatestDate)} pending — displaying ${fmtDate(curr.date)} disclosure"></span><span class="stale-month-badge">${fmtDate(curr.date)}</span>`;
 
     let spreadHTML = `<span style="color:var(--slate)">—</span>`;
     let cardSpreadHTML = `<span style="color:var(--slate)">—</span>`;
@@ -1191,7 +1200,14 @@ function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList
   cats.forEach(cat => {
     (DATA[cat] || []).forEach(inst => {
       if (inst.history && inst.history.length > 0 && !inst.problematic && !inst.excludeFromAvg && !inst.inactive) {
-        allInsts.push({ id: inst.id, name: inst.name, rate: inst.history[0].rate, cat, color: CAT_COLORS[cat] });
+        allInsts.push({
+          id: inst.id,
+          name: inst.name,
+          rate: inst.history[0].rate,
+          date: inst.history[0].date,
+          cat,
+          color: CAT_COLORS[cat]
+        });
       }
     });
   });
@@ -1287,8 +1303,10 @@ function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList
     const imgRadius = r - 0.4;
     const imgSize = imgRadius * 2;
     const imgOffset = -imgRadius;
+    const isStaleGlobal = Boolean(GLOBAL_LATEST_DATE && d.date && d.date < GLOBAL_LATEST_DATE);
+    const staleCls = isStaleGlobal ? ' is-stale-node' : '';
     svgContent += `
-      <g class="chart-logo-node bs-hover" data-idx="${idx}" style="cursor:pointer;--glow:${d.color};" transform="translate(${d.x.toFixed(1)}, ${d.y.toFixed(1)})">
+      <g class="chart-logo-node bs-hover${staleCls}" data-idx="${idx}" style="cursor:pointer;--glow:${d.color};" transform="translate(${d.x.toFixed(1)}, ${d.y.toFixed(1)})">
         <circle cx="0" cy="0" r="${r + 4}" fill="transparent" style="pointer-events:all"/>
         <circle class="badge-disc" cx="0" cy="0" r="${r}" fill="#FFFFFF"/>
         <clipPath id="${clipId}">
@@ -1313,7 +1331,8 @@ function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList
   attachTip(svg, '.bs-hover', 'bsTip', el => {
     const d = dots[parseInt(el.dataset.idx)];
     const note = d.problematic ? ' (Outlier)' : '';
-    return `<b>${d.name}</b>${note}<br>${d.rate.toFixed(2)}%`;
+    const monthTxt = d.date ? ` · ${fmtDate(d.date)}` : '';
+    return `<b>${d.name}</b>${note}<br>${d.rate.toFixed(2)}%${monthTxt}`;
   });
 }
 
@@ -1324,9 +1343,10 @@ function renderDeviationChart(devCat, svgId = 'deviationChart', labelId = 'dashA
   const group = (DATA[catKey] || []).filter(i => i.history && i.history.length > 0 && !i.problematic && !i.excludeFromAvg && !i.inactive);
   if (!group.length) return;
   const avg = group.reduce((s, i) => s + i.history[0].rate, 0) / group.length;
+  const catLatest = getLatestDateForCategory(catKey) || GLOBAL_LATEST_DATE;
 
   const lblEl = document.getElementById(labelId);
-  if (lblEl) lblEl.textContent = `${CATEGORY_LABELS[catKey]}s · avg ${avg.toFixed(2)}% · ${fmtDate(GLOBAL_LATEST_DATE)}`;
+  if (lblEl) lblEl.textContent = `${CATEGORY_LABELS[catKey]}s · avg ${avg.toFixed(2)}% · ${fmtDate(catLatest)}`;
 
   const svg = document.getElementById(svgId);
   if (!svg) return;
@@ -2244,7 +2264,6 @@ const CAT_LABELS = {
 
 function updateAsofStatus(cat) {
   if (!GLOBAL_LATEST_DATE) return;
-  // Dashboard overall summary
   let totalBFIs = 0, updatedBFIs = 0;
   ['commercial_banks','development_banks','finance_companies'].forEach(c => {
     (DATA[c] || []).filter(i => !i.inactive).forEach(inst => {
@@ -2260,7 +2279,10 @@ function updateAsofStatus(cat) {
   if (dashEl) dashEl.innerHTML = `${overallDot}${overallText}`;
 
   const dataEl = document.getElementById('dataAsOfData');
-  if (dataEl) dataEl.innerHTML = `${overallDot}${overallText}`;
+  if (dataEl) {
+    dataEl.innerHTML = `${overallDot}${overallText}`;
+    dataEl.title = `${fmtDate(GLOBAL_LATEST_DATE)} (${updatedBFIs}/${totalBFIs} BFIs updated)`;
+  }
 }
 
 /* ---- Sub-nav category pills (inside Base Rate table panel) ---- */
@@ -2970,6 +2992,17 @@ function navigateTo(page, opts = {}) {
 }
 
 /* ========= ARTICLES / INSIGHTS ENGINE ========= */
+function attachArticleRowListeners(scopeEl = document) {
+  scopeEl.querySelectorAll('.article-list-row, .article-card').forEach(row => {
+    row.addEventListener('click', e => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        openArticle(row.dataset.slug);
+      }
+    });
+  });
+}
+
 function renderArticlesList(filter = 'all', query = '') {
   activeArticleFilter = filter;
   articleSearchQuery = query;
@@ -2988,68 +3021,41 @@ function renderArticlesList(filter = 'all', query = '') {
     return matchesFilter && matchesQuery;
   });
 
-  const allCountEl = document.getElementById('artCount-all');
-  if (allCountEl && ARTICLES_DATA) allCountEl.textContent = ARTICLES_DATA.length;
-
-  document.querySelectorAll('[data-artfilter]').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.artfilter === filter);
-  });
-
   if (filtered.length === 0) {
     if (!ARTICLES_DATA || ARTICLES_DATA.length === 0) {
-      const existingCards = grid.querySelectorAll('.article-card');
-      if (existingCards.length > 0) {
-        existingCards.forEach(card => {
-          card.onclick = () => openArticle(card.dataset.slug);
-        });
+      const existingRows = grid.querySelectorAll('.article-list-row, .article-card');
+      if (existingRows.length > 0) {
+        attachArticleRowListeners(grid);
         return;
       }
     }
     grid.innerHTML = `
-      <div style="grid-column: 1 / -1; padding: 48px 24px; text-align: center; border: 1.5px dashed var(--line); border-radius: 16px; background: var(--card-bg);">
-        <div style="font-size: 28px; margin-bottom: 8px;">🔍</div>
+      <div style="padding: 44px 24px; text-align: center;">
+        <div style="font-size: 26px; margin-bottom: 8px;">🔍</div>
         <div style="font-family: 'Fraunces', serif; font-size: 19px; color: var(--ink); margin-bottom: 6px;">No articles found</div>
-        <div style="font-size: 13.5px; color: var(--slate);">Try clearing your search query or selecting a different category filter.</div>
+        <div style="font-size: 13.5px; color: var(--slate);">Try clearing your search query.</div>
       </div>
     `;
     return;
   }
 
   grid.innerHTML = filtered.map(art => renderArticleCard(art)).join('');
-
-  // Attach click listeners to cards
-  grid.querySelectorAll('.article-card').forEach(card => {
-    card.addEventListener('click', () => {
-      openArticle(card.dataset.slug);
-    });
-  });
+  attachArticleRowListeners(grid);
 }
 
 function renderArticleCard(art) {
-  const tagClass = art.category_slug || 'banking-guides';
-  const featBadge = art.featured ? '<span class="article-featured-badge">Featured</span>' : '';
-  const featClass = art.featured ? ' featured' : '';
-  
+  const slug = esc(art.slug);
   return `
-    <article class="article-card${featClass}" data-slug="${esc(art.slug)}">
-      <div class="article-card-header">
-        <span class="article-tag ${esc(tagClass)}">${esc(art.category)}</span>
-        ${featBadge}
+    <a class="article-list-row" data-slug="${slug}" href="/articles/${slug}/">
+      <div class="article-row-main">
+        <h2 class="article-row-title">${esc(art.title)}</h2>
+        <p class="article-row-excerpt">${esc(art.excerpt)}</p>
       </div>
-      <h2 class="article-card-title">${esc(art.title)}</h2>
-      <p class="article-card-excerpt">${esc(art.excerpt)}</p>
-      <div class="article-card-footer">
-        <div class="article-meta-info">
-          <span>${esc(art.date_nepali || art.date)}</span>
-          <span class="article-meta-dot">·</span>
-          <span>${esc(art.read_time)}</span>
-        </div>
-        <span class="article-read-btn">
-          Read Guide
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-        </span>
+      <div class="article-row-meta">
+        <span class="article-row-time">${esc(art.read_time)}</span>
+        <span class="article-row-arrow" aria-hidden="true">→</span>
       </div>
-    </article>
+    </a>
   `;
 }
 
@@ -3630,12 +3636,8 @@ function init() {
     });
   }
 
-  // Pre-rendered article cards listener
-  document.querySelectorAll('.article-card').forEach(card => {
-    card.addEventListener('click', () => {
-      openArticle(card.dataset.slug);
-    });
-  });
+  // Pre-rendered article rows listener
+  attachArticleRowListeners(document);
 
   if (!ENABLED_PAGES.quarterly_indicators && location.pathname.includes('quarterly-indicators')) {
     history.replaceState(null, '', urlForPage('base_rate_spread', activeSubTab));
@@ -3711,7 +3713,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=9.9';
+  const qs = '?v=10.4';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,

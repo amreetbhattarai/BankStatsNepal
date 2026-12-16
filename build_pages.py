@@ -139,7 +139,7 @@ def render_logo_html(inst):
     )
 
 
-def unified_row(inst, spread_inst, category, latest_date=None):
+def unified_row(inst, spread_inst, category, latest_date=None, global_latest_date=None):
     hist = inst['history']
     curr, prev = hist[0], (hist[1] if len(hist) > 1 else None)
     chip = trend_chip(curr['rate'], prev['rate'] if prev else None)
@@ -148,7 +148,15 @@ def unified_row(inst, spread_inst, category, latest_date=None):
     a3_chip = trend_chip(a3, a3_prev)
 
     is_pending = bool(latest_date and curr['date'] < latest_date)
-    status_dot = f'<span class="status-dot-indicator yellow" title="{fmt_date(latest_date)} pending — displaying {fmt_date(curr["date"])} disclosure"></span><span class="stale-month-badge">{fmt_date(curr["date"])}</span>' if is_pending else f'<span class="status-dot-indicator green" title="{fmt_date(latest_date)} disclosure up to date"></span>'
+    ref_latest = global_latest_date or latest_date
+    is_global_latest = bool(ref_latest and curr['date'] >= ref_latest)
+    status_dot = (
+        f'<span class="status-dot-indicator green" title="{fmt_date(curr["date"])} disclosure up to date"></span>'
+        f'<span class="stale-month-badge fresh-month-badge">{fmt_date(curr["date"])}</span>'
+        if is_global_latest else
+        f'<span class="status-dot-indicator yellow" title="{fmt_date(ref_latest)} pending — displaying {fmt_date(curr["date"])} disclosure"></span>'
+        f'<span class="stale-month-badge">{fmt_date(curr["date"])}</span>'
+    )
     tr_class = ' class="stale-row"' if is_pending else ''
 
     spread_html = '<span style="color:var(--slate)">—</span>'
@@ -207,53 +215,50 @@ def compute_latest_date_for_category(category, base_data):
     return latest
 
 
-def compute_asof_html_for_category(category, base_data):
-    items = base_data.get(category, [])
-    if not items:
-        return ''
-    latest_date = compute_latest_date_for_category(category, base_data)
-    if not latest_date:
-        return ''
-
-    updated_count = sum(1 for i in items if i.get('history') and i['history'][0]['date'] == latest_date)
-    pending_count = len(items) - updated_count
-
-    dot = '<span class="asof-dot blinking"></span>' if pending_count > 0 else '<span class="asof-dot"></span>'
-    return f'{dot}As of {fmt_date(latest_date)} Rates · {updated_count} Updated, {pending_count} Pending'
-
-
-def compute_asof_html(base_data):
+def compute_global_latest_date(base_data):
     latest_date = None
-    all_items = []
     for cat in CATEGORIES:
-        items = base_data.get(cat, [])
-        all_items.extend(items)
-        for inst in items:
+        for inst in base_data.get(cat, []):
             if inst.get('history'):
                 d = inst['history'][0]['date']
                 if not latest_date or d > latest_date:
                     latest_date = d
+    return latest_date
+
+
+def compute_asof_html(base_data):
+    latest_date = compute_global_latest_date(base_data)
+    all_items = []
+    for cat in CATEGORIES:
+        all_items.extend(base_data.get(cat, []))
 
     if not latest_date or not all_items:
         return ''
 
-    updated_count = sum(1 for i in all_items if i.get('history') and i['history'][0]['date'] == latest_date)
+    updated_count = sum(1 for i in all_items if i.get('history') and i['history'][0]['date'] >= latest_date)
     pending_count = len(all_items) - updated_count
 
     dot = '<span class="asof-dot blinking"></span>' if pending_count > 0 else '<span class="asof-dot"></span>'
-    return f'{dot}As of {fmt_date(latest_date)} Rates · {updated_count} Updated, {pending_count} Pending'
+    return f'{dot}{fmt_date(latest_date)} Rates · {updated_count} Updated, {pending_count} Pending'
+
+
+def sort_insts_latest_first(items):
+    """Sort institutions with newest disclosure month first, breaking ties A-Z."""
+    by_name = sorted(items, key=lambda x: x['name'].lower())
+    return sorted(by_name, key=lambda x: x['history'][0]['date'] if x.get('history') else '', reverse=True)
 
 
 def build_listviews_html(indicator, category, base_data, spread_data):
     cat_items = base_data.get(category, [])
     spread_by_id = {inst['id']: inst for inst in spread_data.get(category, [])}
-    items_sorted = sorted(cat_items, key=lambda x: x['name'])
+    items_sorted = sort_insts_latest_first(cat_items)
     latest_date = compute_latest_date_for_category(category, base_data)
+    global_latest = compute_global_latest_date(base_data)
 
     rows = []
     for inst in items_sorted:
         s_inst = spread_by_id.get(inst['id'])
-        rows.append(unified_row(inst, s_inst, category, latest_date=latest_date))
+        rows.append(unified_row(inst, s_inst, category, latest_date=latest_date, global_latest_date=global_latest))
 
     rows_str = '\n'.join(rows)
 
@@ -265,10 +270,10 @@ def build_listviews_html(indicator, category, base_data, spread_data):
         if cat == category:
             cat_rows = rows_str
         else:
-            c_items = sorted(base_data.get(cat, []), key=lambda x: x['name'])
+            c_items = sort_insts_latest_first(base_data.get(cat, []))
             c_spread = {i['id']: i for i in spread_data.get(cat, [])}
             c_latest = compute_latest_date_for_category(cat, base_data)
-            cat_rows = '\n'.join(unified_row(i, c_spread.get(i['id']), cat, latest_date=c_latest) for i in c_items)
+            cat_rows = '\n'.join(unified_row(i, c_spread.get(i['id']), cat, latest_date=c_latest, global_latest_date=global_latest) for i in c_items)
 
         is_active_cls = ' active' if cat == category else ''
         block = f'''      <div class="tab-view{is_active_cls}" data-tab-view="{cat}"{style_display}>
@@ -596,38 +601,27 @@ def render_page(template, indicator, category, base_data, spread_data, q_data):
 
 
 def build_articles_grid_html(articles_data):
-    cards_html = []
+    rows_html = []
     for art in articles_data:
-        feat_badge = '<span class="article-featured-badge">Featured</span>' if art.get('featured') else ''
-        feat_cls = ' featured' if art.get('featured') else ''
-        tag_cls = esc(art.get('category_slug', 'banking-guides'))
-        card = f'''    <article class="article-card{feat_cls}" data-slug="{esc(art['slug'])}">
-      <div class="article-card-header">
-        <span class="article-tag {tag_cls}">{esc(art.get('category', ''))}</span>
-        {feat_badge}
+        slug = esc(art['slug'])
+        row = f'''    <a class="article-list-row" data-slug="{slug}" href="/articles/{slug}/">
+      <div class="article-row-main">
+        <h2 class="article-row-title">{esc(art.get('title', ''))}</h2>
+        <p class="article-row-excerpt">{esc(art.get('excerpt', ''))}</p>
       </div>
-      <h2 class="article-card-title">{esc(art.get('title', ''))}</h2>
-      <p class="article-card-excerpt">{esc(art.get('excerpt', ''))}</p>
-      <div class="article-card-footer">
-        <div class="article-meta-info">
-          <span>{esc(art.get('date_nepali') or art.get('date'))}</span>
-          <span class="article-meta-dot">·</span>
-          <span>{esc(art.get('read_time', ''))}</span>
-        </div>
-        <span class="article-read-btn">
-          Read Guide
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
-        </span>
+      <div class="article-row-meta">
+        <span class="article-row-time">{esc(art.get('read_time', ''))}</span>
+        <span class="article-row-arrow" aria-hidden="true">→</span>
       </div>
-    </article>'''
-        cards_html.append(card)
-    return '\n'.join(cards_html)
+    </a>'''
+        rows_html.append(row)
+    return '\n'.join(rows_html)
 
 
 def replace_articles_grid(html, cards_joined):
-    start = html.index('<div class="articles-grid" id="articlesGrid">')
+    start = html.index('<div class="articles-list" id="articlesGrid">')
     end = html.index('<!-- Article Detail Reader View -->')
-    return html[:start] + f'<div class="articles-grid" id="articlesGrid">\n{cards_joined}\n      </div>\n    </div>\n\n    ' + html[end:]
+    return html[:start] + f'<div class="articles-list" id="articlesGrid">\n{cards_joined}\n      </div>\n    </div>\n\n    ' + html[end:]
 
 
 def render_articles_page(template, articles_data):
@@ -831,8 +825,8 @@ def main():
         for inst in monthly_raw.get(cat, []):
             if inst.get('inactive'):
                 continue
-            b_hist = [{'date': h['date'], 'rate': h['base_rate']} for h in inst.get('history', []) if h.get('base_rate') is not None]
-            s_hist = [{'date': h['date'], 'rate': h['interest_spread']} for h in inst.get('history', []) if h.get('interest_spread') is not None]
+            b_hist = sorted([{'date': h['date'], 'rate': h['base_rate']} for h in inst.get('history', []) if h.get('base_rate') is not None], key=lambda x: x['date'], reverse=True)
+            s_hist = sorted([{'date': h['date'], 'rate': h['interest_spread']} for h in inst.get('history', []) if h.get('interest_spread') is not None], key=lambda x: x['date'], reverse=True)
             b_obj = {'id': inst['id'], 'name': inst['name'], 'website': inst.get('website', ''), 'history': b_hist}
             s_obj = {'id': inst['id'], 'name': inst['name'], 'website': inst.get('website', ''), 'history': s_hist}
             if inst.get('note'):

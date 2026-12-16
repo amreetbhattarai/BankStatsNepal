@@ -807,19 +807,24 @@
       "website": "https://www.globalimebank.com/base-rate/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.49,
+          "interest_spread": null
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.53,
-          "interest_spread": null
+          "interest_spread": 3.16
         },
         {
           "date": "2083-06",
           "base_rate": 4.58,
-          "interest_spread": null
+          "interest_spread": 3.17
         },
         {
           "date": "2083-05",
           "base_rate": 4.65,
-          "interest_spread": null
+          "interest_spread": 3.19
         },
         {
           "date": "2083-04",
@@ -1071,7 +1076,7 @@
     {
       "id": "hbl",
       "name": "Himalayan Bank",
-      "website": "hhttps://himalayanbank.com/base-rates/",
+      "website": "https://himalayanbank.com/base-rates/",
       "history": [
         {
           "date": "2083-07",
@@ -1341,19 +1346,24 @@
       "website": "https://www.kumaribank.com/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.81,
+          "interest_spread": null
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.84,
-          "interest_spread": null
+          "interest_spread": 2.89
         },
         {
           "date": "2083-06",
           "base_rate": 4.80,
-          "interest_spread": null
+          "interest_spread": 3.03
         },
         {
           "date": "2083-05",
           "base_rate": 4.84,
-          "interest_spread": null
+          "interest_spread": 3.13
         },
         {
           "date": "2083-04",
@@ -1875,14 +1885,19 @@
       "website": "https://www.machbank.com/base-rate/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.87,
+          "interest_spread": 3.45
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.86,
-          "interest_spread": null
+          "interest_spread": 3.43
         },
         {
           "date": "2083-06",
           "base_rate": 4.99,
-          "interest_spread": null
+          "interest_spread": 3.41
         },
         {
           "date": "2083-05",
@@ -2144,12 +2159,12 @@
         {
           "date": "2083-07",
           "base_rate": 5.41,
-          "interest_spread": null
+          "interest_spread": 3.19
         },
         {
           "date": "2083-06",
           "base_rate": 5.55,
-          "interest_spread": null
+          "interest_spread": 3.31
         },
         {
           "date": "2083-05",
@@ -2945,12 +2960,12 @@
         {
           "date": "2083-07",
           "base_rate": 4.28,
-          "interest_spread": null  
+          "interest_spread": 3.36 
         },
         {
           "date": "2083-06",
           "base_rate": 4.37,
-          "interest_spread": null
+          "interest_spread": 3.38
         },
         {
           "date": "2083-05",
@@ -3434,12 +3449,12 @@
         {
           "date": "2083-07",
           "base_rate": 4.96,
-          "interest_spread": null
+          "interest_spread": 3.21
         },
         {
           "date": "2083-06",
           "base_rate": 5.09,
-          "interest_spread": null
+          "interest_spread": 3.06
         },
         {
           "date": "2083-05",
@@ -4223,6 +4238,11 @@
       "website": "https://www.sanimabank.com/know-us/interest-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.52,
+          "interest_spread": 3.29
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.55,
           "interest_spread": 3.27
@@ -4489,6 +4509,11 @@
       "name": "Siddhartha Bank",
       "website": "https://www.siddharthabank.com/rates-charges-limit/base-rate--interest-spread-rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 4.80,
+          "interest_spread": 3.45
+        },
         {
           "date": "2083-07",
           "base_rate": 4.81,
@@ -5293,6 +5318,16 @@
       "website": "https://www.corporatebank.com.np/financials/base-spread-rate",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 7.32,
+          "interest_spread": 4.57
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 7.48,
+          "interest_spread": 4.55
+        },
+        {
           "date": "2083-05",
           "base_rate": 7.42,
           "interest_spread": 4.57
@@ -5492,12 +5527,12 @@
         {
           "date": "2083-07",
           "base_rate": 4.99,
-          "interest_spread": null
+          "interest_spread": 4.24
         },
         {
           "date": "2083-06",
           "base_rate": 5.06,
-          "interest_spread": null
+          "interest_spread": 4.23
         },
         {
           "date": "2083-05",
@@ -7096,7 +7131,12 @@
       "name": "Miteri Development Bank",
       "website": "https://miteribank.com.np//control/pages/base-and-spread-rate/",
       "history": [
-         {
+        {
+          "date": "2083-08",
+          "base_rate": 5.09,
+          "interest_spread": 4.5959
+        }, 
+        {
           "date": "2083-07",
           "base_rate": 5.18,
           "interest_spread": 4.5976
@@ -7365,19 +7405,24 @@
       "note": "MoU Signed with Sindhu Bikas Bank & Janaki Finance for merger.",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.29,
+          "interest_spread": 4.29
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.30,
-          "interest_spread": null
+          "interest_spread": 4.39
         },
         {
           "date": "2083-06",
           "base_rate": 5.36,
-          "interest_spread": null
+          "interest_spread": 4.38
         },
         {
           "date": "2083-05",
           "base_rate": 5.51,
-          "interest_spread": null
+          "interest_spread": 4.42
         },
         {
           "date": "2083-04",
@@ -7722,12 +7767,12 @@
         {
           "date": "2083-07",
           "base_rate": 9.83,
-          "interest_spread": null
+          "interest_spread": 4.59
         },
         {
           "date": "2083-06",
           "base_rate": 9.86,
-          "interest_spread": null
+          "interest_spread": 4.57
         },
         {
           "date": "2083-05",
@@ -7929,12 +7974,12 @@
         {
           "date": "2083-06",
           "base_rate": 6.04,
-          "interest_spread": null
+          "interest_spread": 4.17
         },
         {
           "date": "2083-05",
           "base_rate": 5.78,
-          "interest_spread": null
+          "interest_spread": 4.18
         },
         {
           "date": "2083-04",
@@ -8453,12 +8498,12 @@
         {
           "date": "2083-07",
           "base_rate": 5.25,
-          "interest_spread": null
+          "interest_spread": 3.94
         },
         {
           "date": "2083-06",
           "base_rate": 5.39,
-          "interest_spread": null
+          "interest_spread": 3.87
         },
         {
           "date": "2083-05",
@@ -8988,17 +9033,17 @@
         {
           "date": "2083-07",
           "base_rate": 7.23,
-          "interest_spread": null
+          "interest_spread": 4.59
         },
         {
           "date": "2083-06",
           "base_rate": 7.61,
-          "interest_spread": null
+          "interest_spread": 4.59
         },
         {
           "date": "2083-05",
           "base_rate": 7.30,
-          "interest_spread": null
+          "interest_spread": 4.58
         },
         {
           "date": "2083-04",
@@ -9255,6 +9300,21 @@
       "website": "https://bestfinance.com.np/base-rate-and-spread-rate",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 7.35,
+          "interest_spread": 4.26
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 7.48,
+          "interest_spread": 4.34
+        },
+        {
+          "date": "2083-05",
+          "base_rate": 7.74,
+          "interest_spread": 4.38
+        },
+        {
           "date": "2083-04",
           "base_rate": 7.84,
           "interest_spread": 4.15
@@ -9506,6 +9566,16 @@
       "name": "Central Finance",
       "website": "https://centralfinance.com.np/base-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 6.01,
+          "interest_spread": 4.42
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.17,
+          "interest_spread": 4.42
+        },
         {
           "date": "2083-05",
           "base_rate": 6.18,
@@ -9764,6 +9834,21 @@
       "website": "https://goodwillfinance.com.np/rates/base-rates-and-spread-rates",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 6.17,
+          "interest_spread": 4.37
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.34,
+          "interest_spread": 4.41
+        },
+        {
+          "date": "2083-05",
+          "base_rate": 6.07,
+          "interest_spread": 4.49
+        },
+        {
           "date": "2083-04",
           "base_rate": 6.61,
           "interest_spread": 4.1
@@ -10015,6 +10100,21 @@
       "name": "Guheshwori Merchant Banking & Finance",
       "website": "https://www.gmbf.com.np/rates/base-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 6.04,
+          "interest_spread": 4.35
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.22,
+          "interest_spread": 4.34
+        },
+        {
+          "date": "2083-05",
+          "base_rate": 5.89,
+          "interest_spread": 4.46
+        },
         {
           "date": "2083-04",
           "base_rate": 6.19,
@@ -10268,6 +10368,16 @@
       "website": "https://gurkhasfinance.com.np/base-rate-and-net-spread-interest-rate",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 6.14,
+          "interest_spread": 4.36
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.10,
+          "interest_spread": 4.36
+        },
+        {
           "date": "2083-05",
           "base_rate": 6.11,
           "interest_spread": 4.45
@@ -10480,9 +10590,24 @@
       "website": "https://www.icfcbank.com/investor/base_rates",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.56,
+          "interest_spread": null
+        },
+        {
+          "date": "2083-07",
+          "base_rate": 5.47,
+          "interest_spread": 4.13
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 5.85,
+          "interest_spread": 4.05
+        },
+        {
           "date": "2083-05",
           "base_rate": 5.82,
-          "interest_spread": null
+          "interest_spread": 4.03
         },
         {
           "date": "2083-04",
@@ -10738,6 +10863,16 @@
       "note": "MoU Signed for merger with Muktinath Bikas Bank",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 9.11,
+          "interest_spread": 4.6
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 9.31,
+          "interest_spread": 4.6
+        },
+        {
           "date": "2083-05",
           "base_rate": 9.54,
           "interest_spread": 4.6
@@ -10889,6 +11024,16 @@
       "name": "Manjushree Finance",
       "website": "https://www.manjushreefinance.com.np/base-and-spread-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 5.29,
+          "interest_spread": 4.36
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 5.73,
+          "interest_spread": 4.36
+        },
         {
           "date": "2083-05",
           "base_rate": 5.74,
