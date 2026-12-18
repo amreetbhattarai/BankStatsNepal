@@ -273,14 +273,19 @@
       "website": "https://www.ctznbank.com/interest-rate/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.75,
+          "interest_spread": 3.30
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.79,
-          "interest_spread": null
+          "interest_spread": 3.32
         },
         {
           "date": "2083-06",
           "base_rate": 4.87,
-          "interest_spread": null
+          "interest_spread": 3.39
         },
         {
           "date": "2083-05",
@@ -2690,7 +2695,12 @@
       "name": "Nabil Bank",
       "website": "https://www.nabilbank.com/report/disclosures",
       "history": [
-         {
+        {
+          "date": "2083-08",
+          "base_rate": 4.23,
+          "interest_spread": 3.13
+        }, 
+        {
           "date": "2083-07",
           "base_rate": 4.22,
           "interest_spread": 3.21
@@ -3968,7 +3978,7 @@
     {
       "id": "pcbl",
       "name": "Prime Commercial Bank",
-      "website": "https://www.primebank.com.np/investor-relation/base-rate-and-interest-rates",
+      "website": "https://www.primebank.com.np/investor-relation/base-rate-and-interest-spread",
       "history": [
          {
           "date": "2083-07",
@@ -11025,6 +11035,11 @@
       "website": "https://www.manjushreefinance.com.np/base-and-spread-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.36,
+          "interest_spread": 4.36
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.29,
           "interest_spread": 4.36
@@ -11282,6 +11297,16 @@
       "website": "https://multipurposefinance.com/rate/base-rate",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 7.54,
+          "interest_spread": 4.57
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 7.55,
+          "interest_spread": 4.58
+        },
+        {
           "date": "2083-05",
           "base_rate": 7.53,
           "interest_spread": 4.59
@@ -11458,6 +11483,16 @@
       "name": "Nepal Finance",
       "website": "https://nepalfinance.com.np/base-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 7.28,
+          "interest_spread": 4.34
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 7.37,
+          "interest_spread": 4.41
+        },
         {
           "date": "2083-05",
           "base_rate": 7.27,
@@ -11717,6 +11752,16 @@
       "note": "Merged with Samriddhi Finance on 26 Ashar 2083",
       "history": [
         {
+          "date": "2083-07",
+          "base_rate": 6.48,
+          "interest_spread": 3.78
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.45,
+          "interest_spread": 3.75
+        },
+        {
           "date": "2083-05",
           "base_rate": 6.47,
           "interest_spread": 3.85
@@ -11974,6 +12019,26 @@
       "website": "https://www.pfltd.com.np/investor-relation",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 6.55,
+          "interest_spread": 4.03
+        },
+        {
+          "date": "2083-07",
+          "base_rate": 6.73,
+          "interest_spread": 4.59
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.91,
+          "interest_spread": 4.57
+        },
+        {
+          "date": "2083-05",
+          "base_rate": 6.97,
+          "interest_spread": 4.59
+        },
+        {
           "date": "2083-04",
           "base_rate": 7.04,
           "interest_spread": 4.54
@@ -12178,8 +12243,18 @@
     {
       "id": "reliance",
       "name": "Reliance Finance",
-      "website": "https://reliancenepal.com.np/base-rate-spread-rate",
+      "website": "https://rfl.com.np/rates/base-rate-spread-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 6.44,
+          "interest_spread": 4.17
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.85,
+          "interest_spread": 4.16
+        },
         {
           "date": "2083-05",
           "base_rate": 6.49,
@@ -12680,6 +12755,21 @@
       "name": "Shree Investment & Finance",
       "website": "https://www.shreefinance.com.np/base-rate-and-intrest-sprea-sheet/",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 5.91,
+          "interest_spread": 3.63
+        },
+        {
+          "date": "2083-06",
+          "base_rate": 6.08,
+          "interest_spread": 3.63
+        },
+        {
+          "date": "2083-05",
+          "base_rate": 6.24,
+          "interest_spread": 3.66
+        },
         {
           "date": "2083-04",
           "base_rate": 6.31,
