@@ -1083,6 +1083,11 @@
       "name": "Himalayan Bank",
       "website": "https://himalayanbank.com/base-rates/",
       "history": [
+         {
+          "date": "2083-08",
+          "base_rate": 4.99,
+          "interest_spread": null
+        },
         {
           "date": "2083-07",
           "base_rate": 4.91,
@@ -1091,12 +1096,12 @@
         {
           "date": "2083-05",
           "base_rate": 5.03,
-          "interest_spread": null
+          "interest_spread": 2.78
         },
         {
           "date": "2083-05",
           "base_rate": 5.03,
-          "interest_spread": null
+          "interest_spread": 2.68
         },
         {
           "date": "2083-04",
@@ -1622,6 +1627,11 @@
       "name": "Laxmi Sunrise Bank",
       "website": "https://www.laxmisunrise.com/additional-disclosures/base-rates/",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 4.83,
+          "interest_spread": null
+        },
         {
           "date": "2083-07",
           "base_rate": 4.83,
@@ -3456,6 +3466,11 @@
       "name": "Nepal SBI Bank",
       "website": "https://nsbl.statebank/base-rates",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 4.92,
+          "interest_spread": 3.21
+        },
         {
           "date": "2083-07",
           "base_rate": 4.96,
@@ -7775,6 +7790,11 @@
       "website": "https://salapabikasbank.com.np/main/ZGlzY2xvc3VyZQ==",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 9.80,
+          "interest_spread": 4.58
+        },
+        {
           "date": "2083-07",
           "base_rate": 9.83,
           "interest_spread": 4.59
@@ -7981,6 +8001,11 @@
       "name": "Saptakoshi Development Bank",
       "website": "https://skdbl.com.np/rates/base-rate",
       "history": [
+        {
+          "date": "2083-07",
+          "base_rate": 5.76,
+          "interest_spread": null
+        },
         {
           "date": "2083-06",
           "base_rate": 6.04,
@@ -9040,6 +9065,11 @@
       "website": "https://www.sindhubank.com.np/base-rate/",
       "note": "MoU Signed for merger with Muktinath Bikas Bank",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 7.13,
+          "interest_spread": null
+        },
         {
           "date": "2083-07",
           "base_rate": 7.23,
@@ -10872,6 +10902,11 @@
       "website": "https://www.jfcjanakpur.com.np/monthly-base-rate",
       "note": "MoU Signed for merger with Muktinath Bikas Bank",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 9.06,
+          "interest_spread": 4.6
+        },
         {
           "date": "2083-07",
           "base_rate": 9.11,
