@@ -2439,6 +2439,11 @@
       "website": "https://www.nmb.com.np/en/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.75,
+          "interest_spread": null
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.81,
           "interest_spread": null
