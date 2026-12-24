@@ -5,7 +5,11 @@
       "name": "Agriculture Development Bank",
       "website": "https://adbl.gov.np/en/base-rate",
       "history": [
-        
+
+        { "date": "2083-08",
+          "base_rate": 4.57,
+          "interest_spread": null
+        },
         { "date": "2083-07",
           "base_rate": 4.53,
           "interest_spread": null
@@ -2172,6 +2176,11 @@
       "website": "https://www.nicasiabank.com/interest-rates/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.42,
+          "interest_spread": null
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.41,
           "interest_spread": 3.19
@@ -2983,6 +2992,11 @@
       "website": "https://nepalbank.com.np/personal/base-rate-history",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.30,
+          "interest_spread": null 
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.28,
           "interest_spread": 3.36 
@@ -3249,6 +3263,11 @@
       "name": "Nepal Investment Mega Bank",
       "website": "https://www.nimb.com.np/personal-banking/base-rate-and-interest-rate-spread-(3-years-data)",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 4.33,
+          "interest_spread": 2.83
+        },
         {
           "date": "2083-07",
           "base_rate": 4.40,
@@ -4000,7 +4019,12 @@
       "name": "Prime Commercial Bank",
       "website": "https://www.primebank.com.np/investor-relation/base-rate-and-interest-spread",
       "history": [
-         {
+        {
+          "date": "2083-08",
+          "base_rate": 4.74,
+          "interest_spread": 3.42
+        }, 
+        {
           "date": "2083-07",
           "base_rate": 4.78,
           "interest_spread": 3.45
@@ -4812,6 +4836,11 @@
       "website": "https://www.sc.com/np/important-information/historical-base-rate-interest/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 3.82,
+          "interest_spread": 3.58
+        },
+        {
           "date": "2083-07",
           "base_rate": 3.92,
           "interest_spread": 3.61
@@ -5078,6 +5107,11 @@
       "name": "Rastriya Banijya Bank",
       "website": "https://www.rbb.com.np/content/base-rate-and-spread-rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 3.86,
+          "interest_spread": 3.22
+        },
         {
           "date": "2083-07",
           "base_rate": 3.82,
@@ -5348,6 +5382,11 @@
       "website": "https://www.corporatebank.com.np/financials/base-spread-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 7.22,
+          "interest_spread": 4.58
+        },
+        {
           "date": "2083-07",
           "base_rate": 7.32,
           "interest_spread": 4.57
@@ -5554,6 +5593,11 @@
       "name": "Excel Development Bank",
       "website": "https://edb.com.np/base-rate/",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 4.82,
+          "interest_spread": 4.25
+        },
         {
           "date": "2083-07",
           "base_rate": 4.99,
@@ -6089,6 +6133,11 @@
       "website": "https://greenbank.com.np/disclosure/rates",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.57,
+          "interest_spread": 3.90
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.66,
           "interest_spread": 3.99
@@ -6356,6 +6405,11 @@
       "website": "https://kamanasewabank.com/financial-data/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.30,
+          "interest_spread": 3.89
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.33,
           "interest_spread": 3.91
@@ -6622,6 +6676,11 @@
       "name": "Lumbini Bikas Bank",
       "website": "https://www.lumbinibikasbank.com/rates--charges-footer/base--spread-rates",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 5.22,
+          "interest_spread": 3.93
+        },
         {
           "date": "2083-07",
           "base_rate": 5.23,
@@ -8007,6 +8066,11 @@
       "website": "https://skdbl.com.np/rates/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.71,
+          "interest_spread": null
+        },
+        {
           "date": "2083-07",
           "base_rate": 5.76,
           "interest_spread": null
@@ -8268,6 +8332,11 @@
       "name": "Shangrila Development Bank",
       "website": "https://www.shangrilabank.com/base-rate/base-rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 5.51,
+          "interest_spread": 4.23
+        },
         {
           "date": "2083-07",
           "base_rate": 5.50,
@@ -8535,6 +8604,11 @@
       "name": "Shine Resunga Development Bank",
       "website": "https://srdb.com.np/Base-Rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 5.18,
+          "interest_spread": 3.90
+        },
         {
           "date": "2083-07",
           "base_rate": 5.25,
@@ -10146,6 +10220,11 @@
       "website": "https://www.gmbf.com.np/rates/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 5.88,
+          "interest_spread": 4.39
+        },
+        {
           "date": "2083-07",
           "base_rate": 6.04,
           "interest_spread": 4.35
@@ -11337,6 +11416,11 @@
       "website": "https://multipurposefinance.com/rate/base-rate",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 7.42,
+          "interest_spread": 4.58
+        },
+        {
           "date": "2083-07",
           "base_rate": 7.54,
           "interest_spread": 4.57
@@ -11523,6 +11607,11 @@
       "name": "Nepal Finance",
       "website": "https://nepalfinance.com.np/base-rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 7.13,
+          "interest_spread": 4.48
+        },
         {
           "date": "2083-07",
           "base_rate": 7.28,
@@ -11791,6 +11880,11 @@
       "website": "https://www.pokharafinance.com.np/base-rate-and-spread-rate",
       "note": "Merged with Samriddhi Finance on 26 Ashar 2083",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 6.51,
+          "interest_spread": 3.68
+        },
         {
           "date": "2083-07",
           "base_rate": 6.48,
