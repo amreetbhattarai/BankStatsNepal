@@ -1,0 +1,749 @@
+{
+  "meta": {
+    "source_file": "Current-macroeconomic-situation-Tables-Based-on-Four-Months-data-2083-84.xlsx",
+    "as_of": "Kartik 2083 (Mid-Nov 2026)",
+    "period_note": "Based on Four-Month Data FY 2083/84 (2026/27)"
+  },
+  "highlights": {
+    "cpi_yoy": 6.08,
+    "food_cpi_yoy": 7.07,
+    "nonfood_cpi_yoy": 5.54,
+    "fx_usd_b": 27.97,
+    "fx_npr_b": 4217.07,
+    "import_cover_merch": 21.56,
+    "import_cover_ms": 18.9,
+    "top_deposit_label": "Individuals",
+    "top_deposit_share": 65.73,
+    "total_deposits_b": 8538.72,
+    "mo_period": "3M 2026/27",
+    "mo_absorption_b": 9691.3,
+    "mo_sdf_b": 8341.0,
+    "ib_month": "November",
+    "ib_turnover_b": 34.4,
+    "ib_rate": 2.75,
+    "credit_4m_b": 196.75,
+    "deposit_4m_b": 215.72,
+    "credit_latest_b": 12.56,
+    "gov_rev_4m_b": 372.72,
+    "gov_exp_4m_b": 486.54,
+    "gov_rev_yoy": 14.1,
+    "gov_exp_yoy": 5.6
+  },
+  "cpi": [
+    {
+      "label": "Jun 25",
+      "month": "June",
+      "fy": "2024/25",
+      "overall": 2.72,
+      "food": 0.54,
+      "nonfood": 3.94
+    },
+    {
+      "label": "Jul 25",
+      "month": "July",
+      "fy": "2024/25",
+      "overall": 2.2,
+      "food": -1.19,
+      "nonfood": 4.12
+    },
+    {
+      "label": "Aug 25",
+      "month": "August",
+      "fy": "2025/26",
+      "overall": 1.68,
+      "food": -2.28,
+      "nonfood": 3.95
+    },
+    {
+      "label": "Sep 25",
+      "month": "September",
+      "fy": "2025/26",
+      "overall": 1.87,
+      "food": -1.34,
+      "nonfood": 3.7
+    },
+    {
+      "label": "Oct 25",
+      "month": "October",
+      "fy": "2025/26",
+      "overall": 1.47,
+      "food": -2.54,
+      "nonfood": 3.8
+    },
+    {
+      "label": "Nov 25",
+      "month": "November",
+      "fy": "2025/26",
+      "overall": 1.11,
+      "food": -3.32,
+      "nonfood": 3.69
+    },
+    {
+      "label": "Dec 25",
+      "month": "December",
+      "fy": "2025/26",
+      "overall": 1.63,
+      "food": -2.05,
+      "nonfood": 3.75
+    },
+    {
+      "label": "Jan 26",
+      "month": "January",
+      "fy": "2025/26",
+      "overall": 2.42,
+      "food": -0.09,
+      "nonfood": 3.81
+    },
+    {
+      "label": "Feb 26",
+      "month": "February",
+      "fy": "2025/26",
+      "overall": 3.25,
+      "food": 2.5,
+      "nonfood": 3.66
+    },
+    {
+      "label": "Mar 26",
+      "month": "March",
+      "fy": "2025/26",
+      "overall": 3.62,
+      "food": 3.6,
+      "nonfood": 3.63
+    },
+    {
+      "label": "Apr 26",
+      "month": "April",
+      "fy": "2025/26",
+      "overall": 4.47,
+      "food": 4.01,
+      "nonfood": 4.72
+    },
+    {
+      "label": "May 26",
+      "month": "May",
+      "fy": "2025/26",
+      "overall": 5.04,
+      "food": 4.63,
+      "nonfood": 5.26
+    },
+    {
+      "label": "Jun 26",
+      "month": "June",
+      "fy": "2025/26",
+      "overall": 5.22,
+      "food": 4.95,
+      "nonfood": 5.37
+    },
+    {
+      "label": "Jul 26",
+      "month": "July",
+      "fy": "2025/26",
+      "overall": 5.14,
+      "food": 5.25,
+      "nonfood": 5.08
+    },
+    {
+      "label": "Aug 26",
+      "month": "August",
+      "fy": "2026/27P",
+      "overall": 5.96,
+      "food": 6.77,
+      "nonfood": 5.52
+    },
+    {
+      "label": "Sep 26",
+      "month": "September",
+      "fy": "2026/27P",
+      "overall": 6.34,
+      "food": 7.54,
+      "nonfood": 5.69
+    },
+    {
+      "label": "Oct 26",
+      "month": "October",
+      "fy": "2026/27P",
+      "overall": 6.37,
+      "food": 8.04,
+      "nonfood": 5.46
+    },
+    {
+      "label": "Nov 26",
+      "month": "November",
+      "fy": "2026/27P",
+      "overall": 6.08,
+      "food": 7.07,
+      "nonfood": 5.54
+    }
+  ],
+  "forex": [
+    {
+      "label": "Jun 25",
+      "month": "June",
+      "fy": "2024/25",
+      "npr_b": 2569.38,
+      "usd_b": 18.65,
+      "import_cover_merch": 17.58,
+      "import_cover_ms": 14.83
+    },
+    {
+      "label": "Jul 25",
+      "month": "July",
+      "fy": "2024/25",
+      "npr_b": 2677.68,
+      "usd_b": 19.5,
+      "import_cover_merch": 18.24,
+      "import_cover_ms": 15.37
+    },
+    {
+      "label": "Aug 25",
+      "month": "August",
+      "fy": "2025/26",
+      "npr_b": 2806.04,
+      "usd_b": 20.03,
+      "import_cover_merch": 20.42,
+      "import_cover_ms": 16.6
+    },
+    {
+      "label": "Sep 25",
+      "month": "September",
+      "fy": "2025/26",
+      "npr_b": 2881.35,
+      "usd_b": 20.41,
+      "import_cover_merch": 19.66,
+      "import_cover_ms": 15.97
+    },
+    {
+      "label": "Oct 25",
+      "month": "October",
+      "fy": "2025/26",
+      "npr_b": 3055.52,
+      "usd_b": 27.97,
+      "import_cover_merch": 19.86,
+      "import_cover_ms": 16.39
+    },
+    {
+      "label": "Nov 25",
+      "month": "November",
+      "fy": "2025/26",
+      "npr_b": 3055.52,
+      "usd_b": 21.52,
+      "import_cover_merch": 20.83,
+      "import_cover_ms": 17.39
+    },
+    {
+      "label": "Dec 25",
+      "month": "December",
+      "fy": "2025/26",
+      "npr_b": 3201.47,
+      "usd_b": 22.13,
+      "import_cover_merch": 21.66,
+      "import_cover_ms": 18.23
+    },
+    {
+      "label": "Jan 26",
+      "month": "January",
+      "fy": "2025/26",
+      "npr_b": 3242.45,
+      "usd_b": 22.47,
+      "import_cover_merch": 21.44,
+      "import_cover_ms": 18.09
+    },
+    {
+      "label": "Feb 26",
+      "month": "February",
+      "fy": "2025/26",
+      "npr_b": 3302.66,
+      "usd_b": 22.76,
+      "import_cover_merch": 21.26,
+      "import_cover_ms": 18.02
+    },
+    {
+      "label": "Mar 26",
+      "month": "March",
+      "fy": "2025/26",
+      "npr_b": 3413.77,
+      "usd_b": 23.08,
+      "import_cover_merch": 21.44,
+      "import_cover_ms": 18.45
+    },
+    {
+      "label": "Apr 26",
+      "month": "April",
+      "fy": "2025/26",
+      "npr_b": 3494.73,
+      "usd_b": 23.55,
+      "import_cover_merch": 21.75,
+      "import_cover_ms": 18.37
+    },
+    {
+      "label": "May 26",
+      "month": "May",
+      "fy": "2025/26",
+      "npr_b": 3704.55,
+      "usd_b": 24.19,
+      "import_cover_merch": 22.55,
+      "import_cover_ms": 19.16
+    },
+    {
+      "label": "Jun 26",
+      "month": "June",
+      "fy": "2025/26",
+      "npr_b": 3755.64,
+      "usd_b": 24.68,
+      "import_cover_merch": 22.48,
+      "import_cover_ms": 19.14
+    },
+    {
+      "label": "Jul 26",
+      "month": "July",
+      "fy": "2025/26",
+      "npr_b": 3897.67,
+      "usd_b": 25.31,
+      "import_cover_merch": 22.99,
+      "import_cover_ms": 19.61
+    },
+    {
+      "label": "Aug 26",
+      "month": "August",
+      "fy": "2026/27",
+      "npr_b": 3946.22,
+      "usd_b": 25.84,
+      "import_cover_merch": 21.82,
+      "import_cover_ms": 18.84
+    },
+    {
+      "label": "Sep 26",
+      "month": "September",
+      "fy": "2026/27",
+      "npr_b": 4065.78,
+      "usd_b": 26.48,
+      "import_cover_merch": 20.9,
+      "import_cover_ms": 17.82
+    },
+    {
+      "label": "Oct 26",
+      "month": "October",
+      "fy": "2026/27",
+      "npr_b": 4161.14,
+      "usd_b": 27.39,
+      "import_cover_merch": 19.87,
+      "import_cover_ms": 17.24
+    },
+    {
+      "label": "Nov 26",
+      "month": "November",
+      "fy": "2026/27",
+      "npr_b": 4217.07,
+      "usd_b": 27.97,
+      "import_cover_merch": 21.56,
+      "import_cover_ms": 18.9
+    }
+  ],
+  "deposits_share": {
+    "period": "Mid-Nov 2026 (Kartik 2083)",
+    "total_b": 8538.72,
+    "items": [
+      {
+        "label": "Individuals",
+        "amount_b": 5612.9,
+        "chg_4m_pct": 4.92,
+        "share_pct": 65.73
+      },
+      {
+        "label": "Non-Bank Financial Inst.",
+        "amount_b": 1379.86,
+        "chg_4m_pct": -4.78,
+        "share_pct": 16.16
+      },
+      {
+        "label": "Non-Govt. Institutions",
+        "amount_b": 515.02,
+        "chg_4m_pct": 0.89,
+        "share_pct": 6.03
+      },
+      {
+        "label": "Govt. Institutions",
+        "amount_b": 351.56,
+        "chg_4m_pct": -1.0,
+        "share_pct": 4.12
+      },
+      {
+        "label": "Resident FCY",
+        "amount_b": 204.05,
+        "chg_4m_pct": 9.71,
+        "share_pct": 2.39
+      },
+      {
+        "label": "Non-Profit Organisations",
+        "amount_b": 196.29,
+        "chg_4m_pct": -3.59,
+        "share_pct": 2.3
+      },
+      {
+        "label": "Non-Resident Deposits",
+        "amount_b": 121.41,
+        "chg_4m_pct": 3.81,
+        "share_pct": 1.42
+      },
+      {
+        "label": "Others",
+        "amount_b": 109.44,
+        "chg_4m_pct": 5.96,
+        "share_pct": 1.28
+      },
+      {
+        "label": "Inter-Bank Deposits",
+        "amount_b": 46.09,
+        "chg_4m_pct": 35.52,
+        "share_pct": 0.54
+      },
+      {
+        "label": "Municipality",
+        "amount_b": 2.1,
+        "chg_4m_pct": -20.18,
+        "share_pct": 0.02
+      }
+    ]
+  },
+  "liquidity_ops": [
+    {
+      "label": "FY 2023/24",
+      "injection_b": 804.76,
+      "absorption_b": 4673.6,
+      "sdf_b": 3522.35,
+      "deposit_collection_b": 1151.25,
+      "nrb_bond_b": 0.0,
+      "olf_b": 803.56
+    },
+    {
+      "label": "FY 2024/25",
+      "injection_b": 2.9,
+      "absorption_b": 24651.35,
+      "sdf_b": 21508.4,
+      "deposit_collection_b": 3142.95,
+      "nrb_bond_b": 0.0,
+      "olf_b": 2.9
+    },
+    {
+      "label": "FY 2025/26",
+      "injection_b": 12.5,
+      "absorption_b": 42516.25,
+      "sdf_b": 38495.95,
+      "deposit_collection_b": 3620.3,
+      "nrb_bond_b": 400.0,
+      "olf_b": 12.5
+    },
+    {
+      "label": "3M 2025/26",
+      "injection_b": 12.25,
+      "absorption_b": 19555.8,
+      "sdf_b": 18534.75,
+      "deposit_collection_b": 1021.05,
+      "nrb_bond_b": 0.0,
+      "olf_b": 12.25
+    },
+    {
+      "label": "3M 2026/27",
+      "injection_b": 0.0,
+      "absorption_b": 9691.3,
+      "sdf_b": 8341.0,
+      "deposit_collection_b": 1350.3,
+      "nrb_bond_b": 0.0,
+      "olf_b": 0.0
+    }
+  ],
+  "interbank": [
+    {
+      "label": "Aug",
+      "month": "August",
+      "amt_prev_b": 94.94,
+      "rate_prev": 2.75,
+      "amt_curr_b": 127.28,
+      "rate_curr": 2.75
+    },
+    {
+      "label": "Sep",
+      "month": "September",
+      "amt_prev_b": 133.8,
+      "rate_prev": 2.75,
+      "amt_curr_b": 212.29,
+      "rate_curr": 2.75
+    },
+    {
+      "label": "Oct",
+      "month": "October",
+      "amt_prev_b": 66.69,
+      "rate_prev": 2.58,
+      "amt_curr_b": 240.31,
+      "rate_curr": 2.75
+    },
+    {
+      "label": "Nov",
+      "month": "November",
+      "amt_prev_b": 58.72,
+      "rate_prev": 2.75,
+      "amt_curr_b": 34.4,
+      "rate_curr": 2.75
+    },
+    {
+      "label": "Dec",
+      "month": "December",
+      "amt_prev_b": 62.85,
+      "rate_prev": 2.74,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Jan",
+      "month": "January",
+      "amt_prev_b": 53.29,
+      "rate_prev": 2.75,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Feb",
+      "month": "February",
+      "amt_prev_b": 165.93,
+      "rate_prev": 2.75,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Mar",
+      "month": "March",
+      "amt_prev_b": 107.64,
+      "rate_prev": 2.68,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Apr",
+      "month": "April",
+      "amt_prev_b": 148.35,
+      "rate_prev": 2.75,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "May",
+      "month": "May",
+      "amt_prev_b": 87.2,
+      "rate_prev": 2.75,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Jun",
+      "month": "June",
+      "amt_prev_b": 60.35,
+      "rate_prev": 2.73,
+      "amt_curr_b": null,
+      "rate_curr": null
+    },
+    {
+      "label": "Jul",
+      "month": "July",
+      "amt_prev_b": 113.95,
+      "rate_prev": 2.75,
+      "amt_curr_b": null,
+      "rate_curr": null
+    }
+  ],
+  "credit_flows": [
+    {
+      "label": "Sep-Oct",
+      "deposit_flow_b": 185.85,
+      "credit_flow_b": 33.69,
+      "deposit_rate": 3.85,
+      "lending_rate": 7.5
+    },
+    {
+      "label": "Oct-Nov",
+      "deposit_flow_b": 3.66,
+      "credit_flow_b": -17.89,
+      "deposit_rate": 3.74,
+      "lending_rate": 7.38
+    },
+    {
+      "label": "Nov-Dec",
+      "deposit_flow_b": 59.52,
+      "credit_flow_b": 37.2,
+      "deposit_rate": 3.66,
+      "lending_rate": 7.26
+    },
+    {
+      "label": "Dec-Jan",
+      "deposit_flow_b": 135.58,
+      "credit_flow_b": 95.22,
+      "deposit_rate": 3.56,
+      "lending_rate": 7.12
+    },
+    {
+      "label": "Jan-Feb",
+      "deposit_flow_b": 16.24,
+      "credit_flow_b": 24.37,
+      "deposit_rate": 3.51,
+      "lending_rate": 7.0
+    },
+    {
+      "label": "Feb-Mar",
+      "deposit_flow_b": 48.3,
+      "credit_flow_b": 21.7,
+      "deposit_rate": 3.45,
+      "lending_rate": 6.9
+    },
+    {
+      "label": "Mar-Apr",
+      "deposit_flow_b": 133.66,
+      "credit_flow_b": 68.42,
+      "deposit_rate": 3.4,
+      "lending_rate": 6.77
+    },
+    {
+      "label": "Apr-May",
+      "deposit_flow_b": 69.74,
+      "credit_flow_b": 0.05,
+      "deposit_rate": 3.35,
+      "lending_rate": 6.73
+    },
+    {
+      "label": "May-Jun",
+      "deposit_flow_b": 63.21,
+      "credit_flow_b": 28.56,
+      "deposit_rate": 3.29,
+      "lending_rate": 6.64
+    },
+    {
+      "label": "June-July",
+      "deposit_flow_b": 264.43,
+      "credit_flow_b": 18.79,
+      "deposit_rate": 3.21,
+      "lending_rate": 6.55
+    },
+    {
+      "label": "Jul-Aug",
+      "deposit_flow_b": -20.71,
+      "credit_flow_b": 23.58,
+      "deposit_rate": 3.15,
+      "lending_rate": 6.48
+    },
+    {
+      "label": "Aug-Sep",
+      "deposit_flow_b": 93.51,
+      "credit_flow_b": 69.94,
+      "deposit_rate": 3.11,
+      "lending_rate": 6.38
+    },
+    {
+      "label": "Sep-Oct",
+      "deposit_flow_b": 160.1,
+      "credit_flow_b": 90.67,
+      "deposit_rate": 3.07,
+      "lending_rate": 6.31
+    },
+    {
+      "label": "Oct-Nov",
+      "deposit_flow_b": -17.18,
+      "credit_flow_b": 12.56,
+      "deposit_rate": 3.03,
+      "lending_rate": 6.23
+    }
+  ],
+  "gov_finances": {
+    "summary": {
+      "exp_prev_4m_b": 460.58,
+      "exp_curr_4m_b": 486.54,
+      "res_prev_4m_b": 289.16,
+      "res_curr_4m_b": 323.13,
+      "rev_prev_4m_b": 326.55,
+      "rev_curr_4m_b": 372.72
+    },
+    "monthly": [
+      {
+        "label": "Nov-Dec",
+        "revenue_b": 79.75,
+        "expenditure_b": 95.58,
+        "current_b": 77.06,
+        "capital_b": 8.56
+      },
+      {
+        "label": "Dec-Jan",
+        "revenue_b": 171.0,
+        "expenditure_b": 125.0,
+        "current_b": 89.0,
+        "capital_b": 15.0
+      },
+      {
+        "label": "Jan-Feb",
+        "revenue_b": 87.6,
+        "expenditure_b": 111.2,
+        "current_b": 75.2,
+        "capital_b": 14.3
+      },
+      {
+        "label": "Feb-Mar",
+        "revenue_b": 82.26,
+        "expenditure_b": 125.2,
+        "current_b": 79.7,
+        "capital_b": 14.75
+      },
+      {
+        "label": "Mar-Apr",
+        "revenue_b": 139.0,
+        "expenditure_b": 133.37,
+        "current_b": 105.38,
+        "capital_b": 17.71
+      },
+      {
+        "label": "Apr-May",
+        "revenue_b": 102.27,
+        "expenditure_b": 113.56,
+        "current_b": 67.13,
+        "capital_b": 17.65
+      },
+      {
+        "label": "May-Jun",
+        "revenue_b": 92.76,
+        "expenditure_b": 173.13,
+        "current_b": 93.61,
+        "capital_b": 18.82
+      },
+      {
+        "label": "June-July",
+        "revenue_b": 160.0,
+        "expenditure_b": 235.51,
+        "current_b": 135.73,
+        "capital_b": 58.17
+      },
+      {
+        "label": "Jul-Aug",
+        "revenue_b": 92.22,
+        "expenditure_b": 41.89,
+        "current_b": 21.4,
+        "capital_b": 1.32
+      },
+      {
+        "label": "Aug-Sep",
+        "revenue_b": 90.98,
+        "expenditure_b": 157.95,
+        "current_b": 100.63,
+        "capital_b": 6.34
+      },
+      {
+        "label": "Sep-Oct",
+        "revenue_b": 115.41,
+        "expenditure_b": 196.43,
+        "current_b": 169.62,
+        "capital_b": 20.76
+      },
+      {
+        "label": "Oct-Nov",
+        "revenue_b": 74.1,
+        "expenditure_b": 100.26,
+        "current_b": 55.1,
+        "capital_b": 4.03
+      }
+    ]
+  }
+}

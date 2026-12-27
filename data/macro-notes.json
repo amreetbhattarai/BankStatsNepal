@@ -1,0 +1,10 @@
+{
+  "_instructions": "Write your own analysis for each chart on the /macro/ page. Leave any field empty (\"\") to fall back to the automatic summary from data/macro.json. Simple HTML like <strong>, <em>, <br>, and <ul><li>...</li></ul> is supported.",
+  "cpi": "Headline CPI inflation stands at 6.08% y-o-y (Food & Beverage: 7.07%, Non-Food & Services: 5.54%).",
+  "forex": "Gross foreign exchange reserves reached $27.97B (NPR 4,217.07B), sufficient for 21.56 months of merchandise imports (18.9 months including services).",
+  "deposits": "Total deposits reached NPR 8,538.72B (Mid-Nov 2026). Individuals represent 65.73% of total deposits.",
+  "liquidity": "In 3M 2026/27, NRB absorbed NPR 9,691.3B in excess liquidity (primarily via Standing Deposit Facility: NPR 8,341.0B).",
+  "interbank": "Latest reported (November) overall interbank turnover was NPR 34.4B at a weighted average rate of 2.75%.",
+  "credit": "Over the first 4 months of FY 2083/84, cumulative private sector credit increased by NPR 196.75B against NPR 215.72B in deposit mobilization.",
+  "fiscal": "Source: Based on Four-Month Data FY 2083/84 (2026/27). Monthly figures reflect FCGO / NRB cash basis flows."
+}

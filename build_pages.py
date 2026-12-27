@@ -6,7 +6,7 @@ client-side JS state inside index.html.
 
 Re-run this (and commit its output) every time data/base-rates.json or
 data/interest-spread.json is updated -- same cadence as the monthly
-admin.html data update. It also regenerates sitemap.xml.
+monthly data update. It also regenerates sitemap.xml.
 
 Usage: python3 build_pages.py
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 SITE = 'https://bankstatsnepal.com'
 
-ENABLE_HOME = False
+ENABLE_HOME = True
 ENABLE_QUARTERLY = False
 
 BS_MONTHS = ['Baisakh', 'Jestha', 'Ashadh', 'Shrawan', 'Bhadra', 'Ashwin',
@@ -35,6 +35,8 @@ INDICATOR_SLUG = {
     'interest_spread': 'interest-spread',
     'base_rate_spread': 'base-rate-spread',
     'quarterly_indicators': 'quarterly-indicators',
+    'macro': 'macro',
+    'circulars': 'circulars',
     'articles': 'articles'
 }
 INDICATOR_LABEL = {
@@ -42,6 +44,8 @@ INDICATOR_LABEL = {
     'interest_spread': 'Interest Spread',
     'base_rate_spread': 'Base Rate',
     'quarterly_indicators': 'Quarterly Indicators',
+    'macro': 'Macroeconomic Overview',
+    'circulars': 'Circulars',
     'articles': 'Articles'
 }
 
@@ -488,7 +492,7 @@ def apply_head_meta(html_text, title, description, canonical):
 def deactivate_all_pages_and_nav(html_text):
     """Clear active class from all page containers and header nav links."""
     out = html_text
-    for page_id in ('pageDashboard', 'pageData', 'pageQuarterly', 'pageArticles', 'pageComingSoon'):
+    for page_id in ('pageDashboard', 'pageData', 'pageQuarterly', 'pageMacro', 'pageCirculars', 'pageArticles', 'pageComingSoon'):
         out = out.replace(f'<div id="{page_id}" class="page active">', f'<div id="{page_id}" class="page">')
     out = re.sub(r'<a class="nav-link active"', '<a class="nav-link"', out)
     return out
@@ -707,7 +711,7 @@ def render_single_article_page(template, art, articles_data):
       </div>
 
       <div class="article-footer-nav">
-        <button class="back-link" id="articleBottomBackBtn" style="margin-bottom:0">← Back to all articles</button>
+        <button class="back-link" id="articleBottomBackBtn" style="margin-bottom:0">Back to all articles</button>
         <button class="article-share-btn" id="articleShareBtn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
           <span>Share / Copy Link</span>
@@ -722,15 +726,164 @@ def render_single_article_page(template, art, articles_data):
     return out
 
 
-def build_sitemap(articles_data=None):
+def build_circulars_list_html(circulars_data):
+    rows_html = []
+    for circ in circulars_data:
+        slug = esc(circ['slug'])
+        date_txt = circ.get('date_nepali') or circ.get('date') or '—'
+        no_badge = f'<span class="circular-ref-badge">{esc(circ["circular_no"])}</span>' if circ.get('circular_no') else '—'
+        applies_badge = f'<span class="circular-applies-badge">{esc(circ["applies_to"])}</span>' if circ.get('applies_to') else '—'
+        row = f'''            <tr class="circular-list-row" data-cslug="{slug}" tabindex="0" role="button">
+              <td data-label="Circular No.">{no_badge}</td>
+              <td data-label="Circular Name"><a class="circ-name-link" href="/circulars/{slug}/">{esc(circ.get('title', ''))}</a></td>
+              <td data-label="Applies To">{applies_badge}</td>
+              <td class="num" data-label="Date"><span class="circ-table-date">{esc(date_txt)}</span></td>
+              <td data-label=""><span class="circ-table-arrow" aria-hidden="true">→</span></td>
+            </tr>'''
+        rows_html.append(row)
+    return '\n'.join(rows_html)
+
+
+def build_circular_mobile_options_html(circulars_data, active_slug=None):
+    opts = []
+    for circ in circulars_data:
+        slug = esc(circ['slug'])
+        sel = ' selected' if active_slug and circ['slug'] == active_slug else ''
+        no_part = f"{circ['circular_no']} · " if circ.get('circular_no') else ''
+        date_txt = circ.get('date_nepali') or circ.get('date', '')
+        date_part = f" ({date_txt})" if date_txt else ''
+        opts.append(f'<option value="{slug}"{sel}>{esc(no_part + circ.get("title", "") + date_part)}</option>')
+    return ''.join(opts)
+
+
+def build_circular_reader_html(circ):
+    changes_html = ''
+    if circ.get('key_changes'):
+        items = ''.join(f'<li>{esc(k)}</li>' for k in circ['key_changes'])
+        changes_html = f'''
+      <div class="article-takeaways-box">
+        <div class="article-takeaways-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          Simplified Key Points
+        </div>
+        <ul>{items}</ul>
+      </div>'''
+
+    official_btn = f'<a class="circular-official-link" href="{esc(circ["official_url"])}" target="_blank" rel="noopener">Official NRB Circulars ↗</a>' if circ.get('official_url') else ''
+    ref_badge = f'<span class="circular-ref-badge">{esc(circ["circular_no"])}</span>' if circ.get('circular_no') else ''
+    app_badge = f'<span class="circular-applies-badge">{esc(circ["applies_to"])}</span>' if circ.get('applies_to') else ''
+
+    return f'''
+      <div class="article-reader-header">
+        <div class="circular-row-top" style="margin-bottom:10px">{ref_badge}{app_badge}</div>
+        <h1 class="article-reader-title">{esc(circ.get('title', ''))}</h1>
+        <div class="article-reader-subinfo">
+          <span>{esc(circ.get('date_nepali') or circ.get('date', ''))}</span>
+        </div>
+      </div>
+      {changes_html}
+      <div class="article-body">{circ.get('content', '')}</div>
+      <div class="article-footer-nav">
+        <div>{official_btn}</div>
+        <button class="article-share-btn" id="circularShareBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <span>Share / Copy Link</span>
+        </button>
+      </div>'''
+
+
+def replace_circulars_list(html_text, circulars_data, active_circ=None):
+    active_slug = active_circ['slug'] if active_circ else (circulars_data[0]['slug'] if circulars_data else None)
+    rows_joined = build_circulars_list_html(circulars_data)
+    opts_joined = build_circular_mobile_options_html(circulars_data, active_slug=active_slug)
+
+    start = html_text.index('<tbody id="circularsList">')
+    end = html_text.index('</tbody>', start)
+    out = html_text[:start] + f'<tbody id="circularsList">\n{rows_joined}\n          ' + html_text[end:]
+
+    out = re.sub(
+        r'<select id="circularMobileSelect" aria-label="Switch NRB Circular">.*?</select>',
+        lambda _: f'<select id="circularMobileSelect" aria-label="Switch NRB Circular">{opts_joined}</select>',
+        out, count=1, flags=re.S
+    )
+
+    if active_circ:
+        reader_html = build_circular_reader_html(active_circ)
+        out = re.sub(
+            r'<div class="article-reader-container circ-reader-card" id="circularReaderContent"[^>]*>.*?</div>\s*</section>',
+            lambda _: f'<div class="article-reader-container circ-reader-card" id="circularReaderContent" data-rendered-slug="{esc(active_circ["slug"])}">{reader_html}</div>\n        </section>',
+            out, count=1, flags=re.S
+        )
+    return out
+
+
+def render_macro_page(template, macro_data=None):
+    canonical = f'{SITE}/macro/'
+    title = 'Macroeconomic Overview — BankStatsNepal'
+    description = 'Detailed charts and analysis of Nepal Rastra Bank macroeconomic indicators: CPI inflation, gross FX reserves, deposits by holder, liquidity operations, interbank turnover, credit growth, and government finances.'
+
+    out = apply_head_meta(template, title, description, canonical)
+    out = deactivate_all_pages_and_nav(out)
+    out = out.replace('<div id="pageMacro" class="page">', '<div id="pageMacro" class="page active">')
+    as_of = (macro_data or {}).get('meta', {}).get('as_of')
+    if as_of:
+        as_of_esc = esc(as_of)
+        out = re.sub(
+            r'(<span[^>]*id="macroPageDate"[^>]*>).*?(</span>)',
+            lambda m: f'{m.group(1)}as on {as_of_esc}{m.group(2)}',
+            out, count=1, flags=re.S
+        )
+    return out
+
+
+def render_circulars_page(template, circulars_data):
+    canonical = f'{SITE}/circulars/'
+    title = 'NRB Circulars & Discussion — BankStatsNepal'
+    description = 'Plain-language summaries of Nepal Rastra Bank circulars and directives with open community discussion.'
+
+    out = apply_head_meta(template, title, description, canonical)
+    out = deactivate_all_pages_and_nav(out)
+    out = out.replace('<div id="pageCirculars" class="page">', '<div id="pageCirculars" class="page active">')
+    out = out.replace(
+        '<a class="nav-link" data-page="circulars" href="/circulars/">Circulars</a>',
+        '<a class="nav-link active" data-page="circulars" href="/circulars/">Circulars</a>')
+    out = replace_circulars_list(out, circulars_data, active_circ=None)
+    return out
+
+
+def render_single_circular_page(template, circ, circulars_data):
+    canonical = f"{SITE}/circulars/{circ['slug']}/"
+    title = f"{circ['title']} — NRB Circular — BankStatsNepal"
+    description = circ.get('summary', '')
+
+    out = apply_head_meta(template, title, description, canonical)
+    out = deactivate_all_pages_and_nav(out)
+    out = out.replace('<div id="pageCirculars" class="page">', '<div id="pageCirculars" class="page active">')
+    out = out.replace(
+        '<a class="nav-link" data-page="circulars" href="/circulars/">Circulars</a>',
+        '<a class="nav-link active" data-page="circulars" href="/circulars/">Circulars</a>')
+    out = out.replace(
+        '<div id="circularsListView" class="circulars-list-shell">',
+        '<div id="circularsListView" class="circulars-list-shell" style="display:none">')
+    out = out.replace(
+        '<div id="circularDetailView" style="display:none">',
+        '<div id="circularDetailView" style="display:block">')
+    out = replace_circulars_list(out, circulars_data, active_circ=circ)
+    return out
+
+
+def build_sitemap(articles_data=None, circulars_data=None):
     today = date.today().isoformat()
-    urls = [f'{SITE}/', f'{SITE}/articles/']
+    urls = [f'{SITE}/', f'{SITE}/macro/', f'{SITE}/circulars/', f'{SITE}/articles/']
     active_indicators = ['base_rate_spread']
     if ENABLE_QUARTERLY:
         active_indicators.append('quarterly_indicators')
     for indicator in active_indicators:
         for cat in CATEGORIES:
             urls.append(f'{SITE}/{INDICATOR_SLUG[indicator]}/{CATEGORY_SLUG[cat]}/')
+    if circulars_data:
+        for circ in circulars_data:
+            urls.append(f'{SITE}/circulars/{circ["slug"]}/')
     if articles_data:
         for art in articles_data:
             urls.append(f'{SITE}/articles/{art["slug"]}/')
@@ -758,7 +911,7 @@ NOT_FOUND_HTML = '''<!DOCTYPE html>
 <main style="max-width:640px;margin:0 auto;padding:120px 28px;text-align:center;">
   <div class="cs-title" style="font-family:\'Fraunces\',serif;font-size:30px;font-weight:600;color:var(--ink);margin-bottom:10px;">Page not found</div>
   <p style="font-size:15px;color:var(--slate);margin-bottom:28px;">That page doesn't exist. It may have moved, or the link is out of date.</p>
-  <a href="/" style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:14px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 22px;text-decoration:none;">&larr; Back to Base Rate</a>
+  <a href="/" style="font-family:\'Plus Jakarta Sans\',sans-serif;font-size:14px;font-weight:600;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 22px;text-decoration:none;">&larr; Back to Home</a>
 </main>
 </body>
 </html>
@@ -816,6 +969,7 @@ def main():
 
     monthly_raw = json.loads((ROOT / 'data' / 'monthly-indicators.json').read_text())
     q_data_raw = json.loads((ROOT / 'data' / 'quarterly-indicators.json').read_text())
+    circulars_data = json.loads((ROOT / 'data' / 'circulars.json').read_text()) if (ROOT / 'data' / 'circulars.json').exists() else []
     q_data = {c: [inst for inst in q_data_raw.get(c, []) if not inst.get('inactive')] for c in CATEGORIES}
 
     base_data = {c: [] for c in CATEGORIES}
@@ -835,10 +989,11 @@ def main():
             base_data[cat].append(b_obj)
             spread_data[cat].append(s_obj)
 
-    # Ensure index.html has pre-rendered article cards and (when Home is disabled) Base Rate default view
+    # Ensure index.html has pre-rendered article & circular rows and (when Home is disabled) Base Rate default view
     cards_joined = build_articles_grid_html(articles_data)
     template = re.sub(r'id="artCount-all">\d+<', f'id="artCount-all">{len(articles_data)}<', template)
     template = replace_articles_grid(template, cards_joined)
+    template = replace_circulars_list(template, circulars_data, active_circ=None)
 
     if not ENABLE_HOME:
         nav_marker = '<div class="sub-nav br-table-cat-nav" id="brTableCatNav">'
@@ -877,6 +1032,28 @@ def main():
         (q_root_dir / 'index.html').write_text(render_quarterly_redirect_page('commercial_banks'))
         print(f'  wrote redirect {INDICATOR_SLUG["quarterly_indicators"]}/index.html')
 
+    # Macro detail page
+    macro_data = json.loads((ROOT / 'data' / 'macro.json').read_text()) if (ROOT / 'data' / 'macro.json').exists() else None
+    macro_html = render_macro_page(template, macro_data)
+    macro_dir = ROOT / 'macro'
+    macro_dir.mkdir(parents=True, exist_ok=True)
+    (macro_dir / 'index.html').write_text(macro_html)
+    print('  wrote macro/index.html')
+
+    # Circulars pages
+    circulars_html = render_circulars_page(template, circulars_data)
+    circulars_dir = ROOT / 'circulars'
+    circulars_dir.mkdir(parents=True, exist_ok=True)
+    (circulars_dir / 'index.html').write_text(circulars_html)
+    print('  wrote circulars/index.html')
+
+    for circ in circulars_data:
+        circ_slug_dir = circulars_dir / circ['slug']
+        circ_slug_dir.mkdir(parents=True, exist_ok=True)
+        single_circ_html = render_single_circular_page(template, circ, circulars_data)
+        (circ_slug_dir / 'index.html').write_text(single_circ_html)
+        print(f'  wrote circulars/{circ["slug"]}/index.html')
+
     # Articles page
     articles_html = render_articles_page(template, articles_data)
     articles_dir = ROOT / 'articles'
@@ -893,7 +1070,7 @@ def main():
         print(f'  wrote articles/{art["slug"]}/index.html')
 
     (ROOT / '404.html').write_text(NOT_FOUND_HTML)
-    build_sitemap(articles_data)
+    build_sitemap(articles_data, circulars_data)
 
     nojekyll = ROOT / '.nojekyll'
     if not nojekyll.exists():

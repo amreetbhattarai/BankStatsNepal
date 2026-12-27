@@ -28,8 +28,14 @@ const DEV_CAT_MAP = {
 
 /* ---- Feature flags for staged section rollout ---- */
 const ENABLED_PAGES = {
-  home: false,
+  home: true,
   quarterly_indicators: false
+};
+
+/* ---- No-login Circular Discussion Forum backend config (optional Supabase) ---- */
+const FORUM_CONFIG = {
+  supabaseUrl: '',
+  supabaseAnonKey: ''
 };
 
 /* ---- URL routing: /base-rate-spread/{category}/ (and legacy routes) ---- */
@@ -45,6 +51,8 @@ const INDICATOR_SLUG = {
   interest_spread: 'interest-spread', 
   base_rate_spread: 'base-rate-spread',
   quarterly_indicators: 'quarterly-indicators',
+  macro: 'macro',
+  circulars: 'circulars',
   articles: 'articles'
 };
 const SLUG_INDICATOR = Object.fromEntries(Object.entries(INDICATOR_SLUG).map(([k, v]) => [v, k]));
@@ -58,11 +66,18 @@ function getBasePath() {
   return '/';
 }
 
-function urlForPage(page, category, articleSlug) {
+function urlForPage(page, category, itemSlug) {
   const base = getBasePath();
   if (page === 'articles') {
-    if (articleSlug) return `${base}articles/${articleSlug}/`;
+    if (itemSlug) return `${base}articles/${itemSlug}/`;
     return `${base}articles/`;
+  }
+  if (page === 'circulars') {
+    if (itemSlug) return `${base}circulars/${itemSlug}/`;
+    return `${base}circulars/`;
+  }
+  if (page === 'macro') {
+    return `${base}macro/`;
   }
   if (page === 'base_rate' || page === 'interest_spread' || page === 'base_rate_spread' || (page === 'quarterly_indicators' && ENABLED_PAGES.quarterly_indicators)) {
     const slug = INDICATOR_SLUG[page] || 'base-rate-spread';
@@ -85,6 +100,13 @@ function parseLocationPath() {
     if (p === 'articles') {
       const articleSlug = parts[indIndex + 1] || null;
       return { page: 'articles', articleSlug };
+    }
+    if (p === 'circulars') {
+      const circularSlug = parts[indIndex + 1] || null;
+      return { page: 'circulars', circularSlug };
+    }
+    if (p === 'macro') {
+      return { page: 'macro' };
     }
     const norm = (p === 'base_rate' || p === 'interest_spread' || p === 'base_rate_spread') ? 'base_rate_spread' : p;
     const catSlug = parts[indIndex + 1];
@@ -159,6 +181,9 @@ let DATA = null;
 let SPREAD_DATA = null;
 let QUARTERLY_DATA = null;
 let MACRO_DATA = null;
+let MACRO_NOTES = {};
+let NRB_DAILY_DATA = null;
+let activeNrbMode = 'daily';
 let GLOBAL_LATEST_DATE = null;
 let activeMacroDigitalMode = 'amount';
 
@@ -187,6 +212,13 @@ let ARTICLES_DATA = [];
 let activeArticleFilter = 'all';
 let articleSearchQuery = '';
 let activeArticleSlug = _initialLoc.articleSlug || null;
+let CIRCULARS_DATA = [];
+let circularSearchQuery = '';
+let activeCircularSlug = _initialLoc.circularSlug || null;
+let forumCommentsCache = {};
+let forumSortMode = 'top';
+let forumOpenReplyId = null;
+let forumLastPostAt = 0;
 function getCompareColors() {
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   return isDark
@@ -544,20 +576,781 @@ function renderUnifiedList(category) {
   }
 }
 
-/* ---- Home (Macroeconomic Scrollytelling) ---- */
+/* ---- Home (NRB Daily Pulse & Banking Hub) ---- */
 function renderDashboard() {
   renderHomePage();
 }
 
-function renderHomePage() {
+function buildSplitBarHtml(primaryVal, secondaryVal, primaryColor = '#3B6FDB', secondaryColor = '#C9A227') {
+  const a = Math.max(0, Number(primaryVal) || 0);
+  const b = Math.max(0, Number(secondaryVal) || 0);
+  const total = a + b;
+  if (total <= 0) return '';
+  const aPct = (a / total) * 100;
+  const bPct = 100 - aPct;
+  return `<div class="home-split-bar-wrap" aria-hidden="true">
+    <div class="home-split-bar-labels">
+      <span style="color:${primaryColor}">${aPct.toFixed(1)}%</span>
+      <span class="is-secondary">${bPct.toFixed(1)}%</span>
+    </div>
+    <div class="home-split-bar-track">
+      <span style="width:${aPct.toFixed(2)}%;background:${primaryColor}"></span>
+      <span style="width:${bPct.toFixed(2)}%;background:${secondaryColor}"></span>
+    </div>
+  </div>`;
+}
+
+function buildCdGaugeSvg(value, cap = 90, size = 78) {
+  const v = Math.max(0, Math.min(cap, Number(value) || 0));
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const arcSpan = c * 0.75; // 270 deg gauge
+  const fillLen = (v / cap) * arcSpan;
+  const strokeColor = v >= 85 ? '#C2590A' : (v >= 78 ? '#C9A227' : '#1B8A6B');
+  return `<svg class="home-donut-svg" width="${size}" height="${size}" viewBox="0 0 80 80" aria-hidden="true">
+    <circle cx="40" cy="40" r="${r}" fill="none" stroke="rgba(100,116,139,0.16)" stroke-width="10"
+      stroke-linecap="round" stroke-dasharray="${arcSpan.toFixed(2)} ${c.toFixed(2)}" transform="rotate(135 40 40)"/>
+    <circle cx="40" cy="40" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="10"
+      stroke-linecap="round" stroke-dasharray="${fillLen.toFixed(2)} ${c.toFixed(2)}" transform="rotate(135 40 40)"/>
+  </svg>`;
+}
+
+function renderHomeNrbDaily() {
+  const grid = document.getElementById('nrbDailyGrid');
+  const asofEl = document.getElementById('nrbDailyAsOf');
+  const noteEl = document.getElementById('nrbDailyNote');
+  if (!grid) return;
+
+  const fallbackIndicators = [
+    { key: 'total_deposits', label: 'Total Deposits', value: null, unit: 'NPR Bn' },
+    { key: 'total_lending', label: 'Total Lending', value: null, unit: 'NPR Bn' },
+    { key: 'cd_ratio', label: 'CD Ratio', value: null, unit: '%' },
+    { key: 'interbank_rate', label: 'Interbank Rate', value: null, unit: '%' },
+    { key: 'tbill_91d', label: '91-Day T-Bill', value: null, unit: '%' },
+    { key: 'bank_rate', label: 'Bank Rate (SLF)', value: null, unit: '%' },
+    { key: 'policy_rate', label: 'Policy Rate', value: null, unit: '%' },
+    { key: 'sdf_rate', label: 'SDF (Floor Rate)', value: null, unit: '%' }
+  ];
+
+  const payload = NRB_DAILY_DATA || { status: 'awaiting_sync', indicators: fallbackIndicators };
+  const items = Array.isArray(payload.indicators) && payload.indicators.length ? payload.indicators : fallbackIndicators;
+  const isLive = payload.status === 'live' && items.some(it => it.value !== null && it.value !== undefined);
+
+  if (asofEl) {
+    if (isLive) {
+      const dateStr = payload.as_of || (payload.updated_at ? new Date(payload.updated_at).toLocaleDateString() : '');
+      asofEl.textContent = dateStr ? `as on ${dateStr}` : '';
+    } else {
+      asofEl.textContent = '';
+    }
+  }
+
+  const ytdLabel = payload.ytd_baseline_label || 'Ashar 2083 End';
+  const modeRefEl = document.getElementById('nrbModeRef');
+  if (modeRefEl) {
+    modeRefEl.textContent = activeNrbMode === 'ytd' ? `vs ${ytdLabel}` : 'vs Previous Day';
+  }
+  const volumeKeys = new Set(['total_deposits', 'total_lending', 'cd_ratio']);
+
+  const buildChangeHtml = (it, hasVal, valNum) => {
+    if (activeNrbMode === 'ytd') {
+      const hasBase = it.year_end_value !== null && it.year_end_value !== undefined && !isNaN(Number(it.year_end_value));
+      if (hasVal && hasBase) {
+        const baseNum = Number(it.year_end_value);
+        const diff = valNum - baseNum;
+        const absDiff = Math.abs(diff);
+        const isUp = diff > 0.0001;
+        const isDown = diff < -0.0001;
+        const arrow = isUp ? '▲ ' : (isDown ? '▼ ' : '— ');
+        const sign = isUp ? '+' : (isDown ? '-' : '');
+        const cls = isUp ? ' is-up' : (isDown ? ' is-down' : ' is-flat');
+        const deltaStr = it.unit === '%'
+          ? `${arrow}${sign}${absDiff.toFixed(2)} pp`
+          : `${arrow}${sign}${absDiff.toLocaleString('en-US', { maximumFractionDigits: 1 })}${baseNum ? ` (${sign}${((absDiff / baseNum) * 100).toFixed(1)}%)` : ''}`;
+        return `<span class="home-nrb-pill${cls}">${deltaStr}</span>`;
+      }
+      return `<span class="home-nrb-pill is-empty">—</span>`;
+    }
+    const hasDaily = it.daily_change !== null && it.daily_change !== undefined && !isNaN(Number(it.daily_change));
+    if (hasDaily) {
+      const dNum = Number(it.daily_change);
+      const absD = Math.abs(dNum);
+      const isUp = dNum > 0.0001;
+      const isDown = dNum < -0.0001;
+      const arrow = isUp ? '▲ ' : (isDown ? '▼ ' : '— ');
+      const sign = isUp ? '+' : (isDown ? '-' : '');
+      const cls = isUp ? ' is-up' : (isDown ? ' is-down' : ' is-flat');
+      const dStr = it.unit === '%'
+        ? `${arrow}${sign}${absD.toFixed(2)} pp`
+        : `${arrow}${sign}${absD.toLocaleString('en-US', { maximumFractionDigits: 1 })} ${esc(it.unit || '')}`;
+      return `<span class="home-nrb-pill${cls}">${dStr}</span>`;
+    }
+    return it.group === 'corridor' ? '' : `<span class="home-nrb-pill is-empty">—</span>`;
+  };
+
+  const buildFeaturedCard = (it) => {
+    const hasVal = it.value !== null && it.value !== undefined && !isNaN(Number(it.value));
+    const valNum = hasVal ? Number(it.value) : null;
+    const numStr = hasVal
+      ? (it.unit === '%' ? valNum.toFixed(2) + '%' : valNum.toLocaleString('en-US', { maximumFractionDigits: 0 }))
+      : '—';
+    const unitInline = (hasVal && it.unit && it.unit !== '%') ? ` <span class="home-nrb-val-unit">${esc(it.unit)}</span>` : '';
+    const changeHtml = buildChangeHtml(it, hasVal, valNum);
+
+    if (it.key === 'cd_ratio' && hasVal) {
+      const headroom = Math.max(0, 90 - valNum);
+      const fillPct = Math.min(100, Math.max(0, (valNum / 90) * 100));
+      const barColor = valNum >= 85 ? '#C2590A' : (valNum >= 78 ? '#C9A227' : '#1B8A6B');
+      return `
+        <div class="home-nrb-card is-featured is-stacked">
+          <div class="home-nrb-top-line">
+            <div class="home-nrb-card-label">${esc(it.label)}</div>
+            ${changeHtml}
+          </div>
+          <div class="home-nrb-card-val">${numStr}</div>
+          <div class="home-split-bar-wrap" aria-hidden="true">
+            <div class="home-split-bar-labels">
+              <span style="color:${barColor}">${valNum.toFixed(2)}%</span>
+              <span class="is-secondary">90% cap</span>
+            </div>
+            <div class="home-split-bar-track">
+              <span style="width:${fillPct.toFixed(2)}%;background:${barColor}"></span>
+            </div>
+          </div>
+          <div class="home-split-legend">
+            <div class="home-split-row"><span class="home-split-dot" style="background:${barColor}"></span><span>NRB Cap</span><strong>90.00%</strong></div>
+            <div class="home-split-row"><span class="home-split-dot" style="background:rgba(100,116,139,0.28)"></span><span>Headroom</span><strong>${headroom.toFixed(2)} pp</strong></div>
+          </div>
+        </div>`;
+    }
+
+    const bd = it.breakdown;
+    const hasSplit = bd && bd.commercial != null && bd.other_bfis != null;
+    const isLoan = it.key === 'total_lending';
+    const cColor = isLoan ? '#1B8A6B' : '#3B6FDB';
+    const oColor = '#C9A227';
+
+    if (hasSplit) {
+      const comm = Number(bd.commercial);
+      const other = Number(bd.other_bfis);
+      const fmtDelta = (currVal, dailyVal, ytdBaseVal) => {
+        if (activeNrbMode === 'ytd') {
+          if (ytdBaseVal === null || ytdBaseVal === undefined || isNaN(Number(ytdBaseVal))) {
+            return '<em class="is-flat">—</em>';
+          }
+          const diff = currVal - Number(ytdBaseVal);
+          const sign = diff > 0.001 ? '+' : (diff < -0.001 ? '-' : '');
+          const cls = diff > 0.001 ? 'is-up' : (diff < -0.001 ? 'is-down' : 'is-flat');
+          return `<em class="${cls}">${sign}${Math.abs(diff).toLocaleString('en-US', { maximumFractionDigits: 0 })}</em>`;
+        }
+        if (dailyVal === null || dailyVal === undefined || isNaN(Number(dailyVal))) {
+          return '<em class="is-flat">—</em>';
+        }
+        const d = Number(dailyVal);
+        const sign = d > 0.001 ? '+' : (d < -0.001 ? '-' : '');
+        const cls = d > 0.001 ? 'is-up' : (d < -0.001 ? 'is-down' : 'is-flat');
+        return `<em class="${cls}">${sign}${Math.abs(d).toLocaleString('en-US', { maximumFractionDigits: 0 })}</em>`;
+      };
+      const commDelta = fmtDelta(comm, bd.commercial_daily, bd.commercial_year_end);
+      const otherDelta = fmtDelta(other, bd.other_bfis_daily, bd.other_bfis_year_end);
+      return `
+        <div class="home-nrb-card is-featured is-stacked">
+          <div class="home-nrb-top-line">
+            <div class="home-nrb-card-label">${esc(it.label)}</div>
+            ${changeHtml}
+          </div>
+          <div class="home-nrb-card-val">${numStr}${unitInline}</div>
+          ${buildSplitBarHtml(comm, other, cColor, oColor)}
+          <div class="home-split-legend">
+            <div class="home-split-row"><span class="home-split-dot" style="background:${cColor}"></span><span>Commercial</span><strong>${comm.toLocaleString('en-US', { maximumFractionDigits: 0 })}</strong>${commDelta}</div>
+            <div class="home-split-row"><span class="home-split-dot" style="background:${oColor}"></span><span>Other BFIs</span><strong>${other.toLocaleString('en-US', { maximumFractionDigits: 0 })}</strong>${otherDelta}</div>
+          </div>
+        </div>`;
+    }
+
+    return `
+      <div class="home-nrb-card is-featured">
+        <div class="home-nrb-card-label">${esc(it.label)}</div>
+        <div class="home-nrb-card-val${hasVal ? '' : ' is-pending'}">${numStr}${unitInline}</div>
+        ${changeHtml}
+      </div>`;
+  };
+
+  const buildTableRow = (it, roleDot) => {
+    const hasVal = it.value !== null && it.value !== undefined && !isNaN(Number(it.value));
+    const valNum = hasVal ? Number(it.value) : null;
+    const numStr = hasVal ? valNum.toFixed(2) + '%' : '—';
+    const dotHtml = roleDot ? `<span class="home-rates-dot" style="background:${roleDot}"></span>` : '';
+    const dateHtml = it.as_of ? `<span class="home-rates-tbl-date">${esc(it.as_of)}</span>` : '';
+    return `
+      <div class="home-rates-tbl-row${it.key === 'interbank_rate' ? ' is-highlight' : ''}">
+        <div class="home-rates-tbl-name">
+          ${dotHtml}
+          <span class="home-rates-tbl-label-wrap">
+            <span>${esc(it.label)}</span>
+            ${dateHtml}
+          </span>
+        </div>
+        <div class="home-rates-tbl-val${hasVal ? '' : ' is-pending'}">${numStr}</div>
+        <div class="home-rates-tbl-chg">${buildChangeHtml(it, hasVal, valNum)}</div>
+      </div>`;
+  };
+
+  const featuredItems = items.filter(it => volumeKeys.has(it.key));
+  const corridorOrder = ['bank_rate', 'policy_rate', 'interbank_rate', 'sdf_rate'];
+  const corridorDots = {
+    bank_rate: '#C2590A',
+    policy_rate: '#3B6FDB',
+    interbank_rate: '#1B8A6B',
+    sdf_rate: '#64748B',
+  };
+  const corridorItems = corridorOrder
+    .map(k => items.find(it => it.key === k))
+    .filter(Boolean);
+  const tbillItems = items.filter(it => it.group === 'tbills' || it.key.startsWith('tbill_'));
+
+  if (featuredItems.length && (corridorItems.length || tbillItems.length)) {
+    grid.classList.add('is-split');
+    grid.innerHTML = `
+      <div class="home-nrb-featured-row">${featuredItems.map(buildFeaturedCard).join('')}</div>
+      <div class="home-nrb-panels-row">
+        <div class="home-nrb-table-panel">
+          <div class="home-nrb-strip-label">Interest Rate Corridor</div>
+          <div class="home-rates-tbl">
+            ${corridorItems.map(it => buildTableRow(it, corridorDots[it.key])).join('')}
+          </div>
+        </div>
+        <div class="home-nrb-table-panel">
+          <div class="home-nrb-strip-label">Weighted Avg Treasury Bills Rate</div>
+          <div class="home-rates-tbl">
+            ${tbillItems.map(it => buildTableRow(it, null)).join('')}
+          </div>
+        </div>
+      </div>`;
+  } else {
+    grid.classList.remove('is-split');
+    grid.innerHTML = items.map(it => buildTableRow(it, null)).join('');
+  }
+
+  if (noteEl) {
+    noteEl.textContent = '';
+  }
+}
+
+function renderHomeRatesSnapshot() {
+  const grid = document.getElementById('homeRatesGrid');
+  if (!grid || !DATA) return;
+
+  const cats = [
+    { key: 'commercial_banks', label: 'Commercial Banks', slug: 'commercial-banks', color: CAT_COLORS.commercial_banks },
+    { key: 'development_banks', label: 'Development Banks', slug: 'development-banks', color: CAT_COLORS.development_banks },
+    { key: 'finance_companies', label: 'Finance Companies', slug: 'finance-companies', color: CAT_COLORS.finance_companies }
+  ];
+
+  const stats = cats.map(c => {
+    const list = (DATA[c.key] || []).filter(i => !i.inactive && !i.problematic && !i.excludeFromAvg && i.history && i.history.length);
+    const avgs = list.map(i => ({ name: i.name, val: avg3Month(i.history) })).filter(x => !isNaN(x.val) && x.val > 0);
+    const mean = avgs.length ? avgs.reduce((s, x) => s + x.val, 0) / avgs.length : null;
+    const lowest = avgs.length ? avgs.reduce((a, b) => (a.val < b.val ? a : b)) : null;
+    const highest = avgs.length ? avgs.reduce((a, b) => (a.val > b.val ? a : b)) : null;
+    const latestMonth = getLatestDateForCategory(c.key);
+    return { ...c, list, mean, lowest, highest, latestMonth };
+  });
+
+  const allMins = stats.filter(s => s.lowest).map(s => s.lowest.val);
+  const allMaxs = stats.filter(s => s.highest).map(s => s.highest.val);
+  const gMin = allMins.length ? Math.floor(Math.min(...allMins) * 2) / 2 : 3;
+  const gMax = allMaxs.length ? Math.ceil(Math.max(...allMaxs) * 2) / 2 : 10;
+  const gSpan = Math.max(0.5, gMax - gMin);
+  const pct = v => `${Math.max(0, Math.min(100, ((v - gMin) / gSpan) * 100)).toFixed(1)}%`;
+
+  grid.innerHTML = stats.map(c => {
+    const rangeHtml = (c.lowest && c.highest && c.mean !== null) ? `
+      <div class="home-rate-range">
+        <div class="home-rate-range-track">
+          <div class="home-rate-range-span" style="left:${pct(c.lowest.val)};right:${(100 - parseFloat(pct(c.highest.val))).toFixed(1)}%;background:${c.color}"></div>
+          <div class="home-rate-range-avg" style="left:${pct(c.mean)};border-color:${c.color}" title="Avg ${c.mean.toFixed(2)}%"></div>
+        </div>
+        <div class="home-rate-range-labels">
+          <span>${c.lowest.val.toFixed(2)}%</span>
+          <span>Range (${gMin.toFixed(1)}–${gMax.toFixed(1)}%)</span>
+          <span>${c.highest.val.toFixed(2)}%</span>
+        </div>
+      </div>` : '';
+
+    return `
+      <a class="home-rate-card" href="/base-rate-spread/${c.slug}/" data-home-cat="${c.key}">
+        <div class="home-rate-card-top">
+          <div class="home-rate-cat"><span class="home-rate-dot" style="background:${c.color}"></span>${esc(c.label)}</div>
+          <span class="home-rate-count">${c.list.length} BFIs</span>
+        </div>
+        <div class="home-rate-avg">${c.mean !== null ? c.mean.toFixed(2) + '%' : '—'}</div>
+        ${rangeHtml}
+        <div class="home-rate-meta">
+          Avg Applicable Rate${c.latestMonth ? ` · ${esc(fmtDate(c.latestMonth))}` : ''}<br>
+          ${c.lowest ? `Lowest: <strong>${c.lowest.val.toFixed(2)}%</strong> (${esc(c.lowest.name)})` : `${c.list.length} active institutions`}
+        </div>
+      </a>`;
+  }).join('');
+
+  grid.querySelectorAll('[data-home-cat]').forEach(card => {
+    card.addEventListener('click', e => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        activeSubTab = card.dataset.homeCat;
+        navigateTo('base_rate_spread');
+      }
+    });
+  });
+}
+
+function renderHomeFeeds() {
+  const circList = document.getElementById('homeCircularsList');
+  if (circList) {
+    const topCircs = (CIRCULARS_DATA || []).slice(0, 3);
+    circList.innerHTML = topCircs.length
+      ? topCircs.map(c => `
+        <a class="home-feed-item" href="/circulars/${esc(c.slug)}/" data-home-cslug="${esc(c.slug)}">
+          <div class="home-feed-item-main">
+            <div class="home-feed-item-title">${esc(c.title)}</div>
+            <div class="home-feed-item-sub">${c.circular_no ? `<span class="home-feed-badge">${esc(c.circular_no)}</span>` : ''}${c.date_nepali ? `<span>${esc(c.date_nepali)}</span>` : ''}</div>
+          </div>
+          <span class="home-feed-arrow" aria-hidden="true">→</span>
+        </a>`).join('')
+      : `<div style="padding:20px;font-size:13px;color:var(--slate)">No circulars published yet.</div>`;
+
+    circList.querySelectorAll('[data-home-cslug]').forEach(el => {
+      el.addEventListener('click', e => {
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          navigateTo('circulars', { circularSlug: el.dataset.homeCslug });
+        }
+      });
+    });
+  }
+
+  const artList = document.getElementById('homeArticlesList');
+  if (artList) {
+    const topArts = (ARTICLES_DATA || []).slice(0, 4);
+    artList.innerHTML = topArts.length
+      ? topArts.map(a => `
+        <a class="home-feed-item" href="/articles/${esc(a.slug)}/" data-home-aslug="${esc(a.slug)}">
+          <div class="home-feed-item-main">
+            <div class="home-feed-item-title">${esc(a.title)}</div>
+          </div>
+          <div class="home-feed-right">
+            ${a.read_time ? `<span class="home-feed-time">${esc(a.read_time)}</span>` : ''}
+            <span class="home-feed-arrow" aria-hidden="true">→</span>
+          </div>
+        </a>`).join('')
+      : `<div style="padding:20px;font-size:13px;color:var(--slate)">No articles published yet.</div>`;
+
+    artList.querySelectorAll('[data-home-aslug]').forEach(el => {
+      el.addEventListener('click', e => {
+        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          navigateTo('articles', { articleSlug: el.dataset.homeAslug });
+        }
+      });
+    });
+  }
+}
+
+function buildMiniSparkline(values, color = '#3B6FDB', height = 38) {
+  const nums = (values || []).filter(v => typeof v === 'number' && !isNaN(v));
+  if (nums.length < 2) return '';
+  const w = 220;
+  const h = height;
+  const pad = 4;
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const span = Math.max(0.001, max - min);
+  const pts = nums.map((v, i) => {
+    const x = pad + (i / (nums.length - 1)) * (w - pad * 2);
+    const y = pad + (1 - (v - min) / span) * (h - pad * 2);
+    return [x, y];
+  });
+  const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+  const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${h} L${pts[0][0].toFixed(1)},${h} Z`;
+  const last = pts[pts.length - 1];
+  const gid = `sp_${Math.random().toString(36).slice(2, 8)}`;
+  return `<svg class="home-macro-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="${color}" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="${color}" stop-opacity="0.01"/>
+    </linearGradient></defs>
+    <path d="${areaD}" fill="url(#${gid})"/>
+    <path d="${lineD}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+    <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.2" fill="${color}"/>
+  </svg>`;
+}
+
+function buildMiniBars(values, color = '#1B8A6B', height = 34) {
+  const nums = (values || []).filter(v => typeof v === 'number' && !isNaN(v));
+  if (!nums.length) return '';
+  const max = Math.max(...nums.map(Math.abs), 0.001);
+  const bars = nums.map((v, idx) => {
+    const pct = Math.max(8, Math.round((Math.abs(v) / max) * 100));
+    const op = idx === nums.length - 1 ? 1 : 0.45 + (idx / nums.length) * 0.35;
+    return `<span class="home-mini-bar" style="height:${pct}%;background:${color};opacity:${op.toFixed(2)}"></span>`;
+  }).join('');
+  return `<div class="home-mini-bars" style="height:${height}px" aria-hidden="true">${bars}</div>`;
+}
+
+function renderHomeMacroHighlights() {
+  const grid = document.getElementById('homeMacroGrid');
+  if (!grid || !MACRO_DATA || !MACRO_DATA.highlights) return;
+  const h = MACRO_DATA.highlights;
+
+  const cpiSeries = (MACRO_DATA.cpi || []).map(r => r.overall);
+  const fxSeries = (MACRO_DATA.forex || []).map(r => r.npr_b);
+  const ibSeries = (MACRO_DATA.interbank || []).slice(-10).map(r => r.turnover_b);
+  const depShare = Math.max(0, Math.min(100, h.top_deposit_share || 0));
+  const sdfPct = (h.mo_absorption_b && h.mo_sdf_b)
+    ? Math.max(0, Math.min(100, (h.mo_sdf_b / h.mo_absorption_b) * 100))
+    : 0;
+  const maxCdFlow = Math.max(h.credit_4m_b || 0, h.deposit_4m_b || 0, 1);
+  const maxGov = Math.max(h.gov_rev_4m_b || 0, h.gov_exp_4m_b || 0, 1);
+
+  const cards = [
+    {
+      sec: 'sec-cpi',
+      label: 'CPI Inflation',
+      val: h.cpi_yoy != null ? `${h.cpi_yoy.toFixed(2)}%` : '—',
+      accent: '#C2590A',
+      visual: buildMiniSparkline(cpiSeries, '#C2590A', 36),
+      desc: `Headline y-o-y inflation (${h.food_cpi_yoy != null ? `Food ${h.food_cpi_yoy.toFixed(2)}%` : 'Food —'} vs ${h.nonfood_cpi_yoy != null ? `Non-Food ${h.nonfood_cpi_yoy.toFixed(2)}%` : 'Non-Food —'}).`
+    },
+    {
+      sec: 'sec-forex',
+      label: 'Gross FX Reserves',
+      val: h.fx_usd_b != null ? `$${h.fx_usd_b.toFixed(2)}B` : '—',
+      accent: '#1B8A6B',
+      visual: buildMiniSparkline(fxSeries, '#1B8A6B', 36),
+      desc: `NPR ${h.fx_npr_b != null ? h.fx_npr_b.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '—'}B · covers ${h.import_cover_merch != null ? h.import_cover_merch.toFixed(1) : '—'} mo merchandise imports.`
+    },
+    {
+      sec: 'sec-deposits',
+      label: 'Deposit Share by Type',
+      val: h.top_deposit_share != null ? `${h.top_deposit_share.toFixed(1)}%` : '—',
+      accent: '#3B6FDB',
+      visual: `<div class="home-share-bar" aria-hidden="true"><span style="width:${depShare.toFixed(1)}%;background:#3B6FDB"></span></div><div class="home-share-legend"><span>${esc(h.top_deposit_label || 'Individuals')} ${depShare.toFixed(1)}%</span><span>Others ${(100 - depShare).toFixed(1)}%</span></div>`,
+      desc: `Largest share of NPR ${h.total_deposits_b != null ? h.total_deposits_b.toLocaleString('en-US', { maximumFractionDigits: 0 }) : '—'}B total deposits.`
+    },
+    {
+      sec: 'sec-liquidity',
+      label: 'NRB Liquidity Ops',
+      val: h.mo_absorption_b != null ? `NPR ${h.mo_absorption_b.toLocaleString('en-US', { maximumFractionDigits: 0 })}B` : '—',
+      accent: '#2B5B84',
+      visual: `<div class="home-share-bar" aria-hidden="true"><span style="width:${sdfPct.toFixed(1)}%;background:#2B5B84"></span></div><div class="home-share-legend"><span>SDF ${sdfPct.toFixed(0)}%</span><span>Other Instruments ${(100 - sdfPct).toFixed(0)}%</span></div>`,
+      desc: `Absorbed in ${h.mo_period || 'latest period'} (${h.mo_sdf_b != null ? `SDF NPR ${h.mo_sdf_b.toLocaleString('en-US', { maximumFractionDigits: 0 })}B` : '—'}).`
+    },
+    {
+      sec: 'sec-interbank',
+      label: 'Interbank Turnover',
+      val: h.ib_turnover_b != null ? `NPR ${h.ib_turnover_b.toFixed(1)}B` : '—',
+      accent: '#7C5CBF',
+      visual: buildMiniBars(ibSeries, '#7C5CBF', 34),
+      desc: `${h.ib_month || 'Latest month'} volume at ${h.ib_rate != null ? `${h.ib_rate.toFixed(2)}%` : '—'} weighted average rate.`
+    },
+    {
+      sec: 'sec-credit',
+      label: 'Credit Growth (4M)',
+      val: h.credit_4m_b != null ? `NPR ${h.credit_4m_b.toFixed(1)}B` : '—',
+      accent: '#0E7490',
+      visual: `<div class="home-compare-bars" aria-hidden="true">
+        <div class="home-compare-row"><span>Credit</span><div class="home-compare-track"><span style="width:${((h.credit_4m_b || 0) / maxCdFlow * 100).toFixed(1)}%;background:#0E7490"></span></div></div>
+        <div class="home-compare-row"><span>Deposits</span><div class="home-compare-track"><span style="width:${((h.deposit_4m_b || 0) / maxCdFlow * 100).toFixed(1)}%;background:#1B8A6B"></span></div></div>
+      </div>`,
+      desc: `Private sector credit flow vs NPR ${h.deposit_4m_b != null ? h.deposit_4m_b.toFixed(1) : '—'}B deposit mobilization.`
+    },
+    {
+      sec: 'sec-fiscal',
+      label: 'Government Finances (4M)',
+      val: h.gov_rev_4m_b != null ? `NPR ${h.gov_rev_4m_b.toFixed(1)}B` : '—',
+      accent: '#1B2A4A',
+      visual: `<div class="home-compare-bars is-wide-bars" aria-hidden="true">
+        <div class="home-compare-row"><span>Revenue</span><div class="home-compare-track"><span style="width:${((h.gov_rev_4m_b || 0) / maxGov * 100).toFixed(1)}%;background:#1B8A6B"></span></div><em>NPR ${(h.gov_rev_4m_b || 0).toFixed(1)}B</em></div>
+        <div class="home-compare-row"><span>Expenditure</span><div class="home-compare-track"><span style="width:${((h.gov_exp_4m_b || 0) / maxGov * 100).toFixed(1)}%;background:#C2590A"></span></div><em>NPR ${(h.gov_exp_4m_b || 0).toFixed(1)}B</em></div>
+      </div>`,
+      desc: `Revenue (${h.gov_rev_yoy != null ? `${h.gov_rev_yoy > 0 ? '+' : ''}${h.gov_rev_yoy}%` : '—'} y-o-y) vs NPR ${h.gov_exp_4m_b != null ? h.gov_exp_4m_b.toFixed(1) : '—'}B expenditure (${h.gov_exp_yoy != null ? `${h.gov_exp_yoy > 0 ? '+' : ''}${h.gov_exp_yoy}%` : '—'} y-o-y).`,
+      wide: true
+    }
+  ];
+
+  grid.innerHTML = cards.map(c => `
+    <a class="home-macro-card${c.wide ? ' is-wide' : ''}" href="/macro/#${c.sec}" data-macro-sec="${c.sec}" style="--macro-accent:${c.accent}">
+      <div class="${c.wide ? 'home-macro-wide-head' : 'home-macro-card-top'}">
+        <div class="home-macro-label-row">
+          <span class="home-macro-label">${esc(c.label)}</span>
+          <span class="home-macro-go" aria-hidden="true">↗</span>
+        </div>
+        <div class="home-macro-val">${esc(c.val)}</div>
+      </div>
+      ${c.visual ? `<div class="home-macro-visual">${c.visual}</div>` : ''}
+    </a>`).join('');
+
+  grid.querySelectorAll('[data-macro-sec]').forEach(el => {
+    el.addEventListener('click', e => {
+      if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        navigateTo('macro', { hash: el.dataset.macroSec });
+      }
+    });
+  });
+}
+
+function drawMacroLineChart(svgId, labels, seriesList, ySuffix = '') {
+  const svg = document.getElementById(svgId);
+  if (!svg || !labels.length) return;
+  const W = chartWidth(svg);
+  const H = 220;
+  const padL = 42, padR = 14, padT = 14, padB = 30;
+  const pW = Math.max(120, W - padL - padR);
+  const pH = H - padT - padB;
+  const allVals = seriesList.flatMap(s => s.values.filter(v => v != null));
+  if (!allVals.length) return;
+  const rawMin = Math.min(...allVals), rawMax = Math.max(...allVals);
+  const span = (rawMax - rawMin) || 1;
+  const yMin = rawMin < 0 ? rawMin - span * 0.12 : Math.max(0, rawMin - span * 0.12);
+  const yMax = rawMax + span * 0.12;
+  const x = i => padL + (i / Math.max(1, labels.length - 1)) * pW;
+  const y = v => padT + pH - ((v - yMin) / (yMax - yMin)) * pH;
+
+  let out = yGrid(y, yMin, yMax, padL, padL + pW, 4);
+  const crossesZero = yMin < 0 && yMax > 0;
+  let labelY = H - 8;
+  if (crossesZero) {
+    const zeroY = y(0);
+    out += `<line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${(padL + pW).toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="var(--ink)" stroke-width="1.25" opacity="0.6"/>`;
+    // Keep x-axis month labels directly along the 0 baseline inside the plot box
+    labelY = Math.min(H - 8, zeroY + 13);
+  }
+  const step = Math.max(1, Math.ceil(labels.length / 6));
+  labels.forEach((lbl, i) => {
+    if (i % step === 0 || i === labels.length - 1) {
+      out += `<text x="${x(i).toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="${i === 0 ? 'start' : (i === labels.length - 1 ? 'end' : 'middle')}" font-family="IBM Plex Mono, monospace" font-size="10" fill="var(--slate)">${esc(lbl)}</text>`;
+    }
+  });
+
+  seriesList.forEach(s => {
+    const pts = s.values.map((v, i) => (v != null ? [x(i), y(v)] : null)).filter(Boolean);
+    if (!pts.length) return;
+    if (s.area) {
+      const areaD = `M ${pts[0][0].toFixed(1)} ${(padT + pH).toFixed(1)} ` + pts.map(p => `L ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ') + ` L ${pts[pts.length - 1][0].toFixed(1)} ${(padT + pH).toFixed(1)} Z`;
+      out += `<path d="${areaD}" fill="${s.color}" opacity="0.12"/>`;
+    }
+    const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+    out += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.width || 2.2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = pts[pts.length - 1];
+    out += `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.5" fill="${s.color}"/>`;
+  });
+
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = out;
+}
+
+function drawMacroHorizontalBars(svgId, items) {
+  const svg = document.getElementById(svgId);
+  if (!svg || !items.length) return;
+  const W = chartWidth(svg);
+  const rowH = 26;
+  const padL = Math.min(185, Math.max(120, Math.floor(W * 0.36)));
+  const padR = 76;
+  const padT = 6;
+  const H = padT + items.length * rowH + 6;
+  const maxPct = Math.max(...items.map(i => i.share_pct || 0), 1);
+  const barMaxW = Math.max(80, W - padL - padR);
+  let out = '';
+  items.forEach((it, idx) => {
+    const yy = padT + idx * rowH;
+    const bw = Math.max(2, ((it.share_pct || 0) / maxPct) * barMaxW);
+    const fill = idx === 0 ? 'var(--cb)' : (idx === 1 ? 'var(--db)' : 'var(--gold)');
+    const shortLbl = it.label.length > 24 ? it.label.slice(0, 22) + '…' : it.label;
+    out += `<text x="${padL - 8}" y="${yy + 16}" text-anchor="end" font-family="Plus Jakarta Sans, sans-serif" font-size="11.5" fill="var(--ink)">${esc(shortLbl)}</text>`;
+    out += `<rect x="${padL}" y="${yy + 6}" width="${barMaxW}" height="13" rx="3" fill="var(--paper-dim)"/>`;
+    out += `<rect x="${padL}" y="${yy + 6}" width="${bw.toFixed(1)}" height="13" rx="3" fill="${fill}" opacity="${idx === 0 ? '0.92' : '0.78'}"/>`;
+    out += `<text x="${padL + barMaxW + 8}" y="${yy + 16}" font-family="IBM Plex Mono, monospace" font-size="11" font-weight="600" fill="var(--ink)">${(it.share_pct || 0).toFixed(1)}%</text>`;
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = out;
+}
+
+function drawMacroGroupedBars(svgId, labels, valsA, valsB, colorA, colorB) {
+  const svg = document.getElementById(svgId);
+  if (!svg || !labels.length) return;
+  const W = chartWidth(svg);
+  const H = 220;
+  const padL = 46, padR = 14, padT = 14, padB = 34;
+  const pW = Math.max(120, W - padL - padR);
+  const pH = H - padT - padB;
+  const allVals = [...valsA, ...valsB].filter(v => v != null);
+  if (!allVals.length) return;
+  const yMin = Math.min(0, ...allVals);
+  const yMax = Math.max(1, ...allVals) * 1.12;
+  const y = v => padT + pH - ((v - yMin) / (yMax - yMin)) * pH;
+  const zeroY = y(0);
+  const groupW = pW / labels.length;
+  const barW = Math.max(3, Math.min(18, groupW * 0.34));
+  let out = yGrid(y, yMin, yMax, padL, padL + pW, 4);
+  if (yMin < 0) out += `<line x1="${padL}" x2="${padL + pW}" y1="${zeroY.toFixed(1)}" y2="${zeroY.toFixed(1)}" stroke="var(--slate)" stroke-width="1"/>`;
+
+  const step = Math.max(1, Math.ceil(labels.length / 8));
+  labels.forEach((lbl, i) => {
+    const cx = padL + i * groupW + groupW / 2;
+    const va = valsA[i];
+    const vb = valsB[i];
+    if (va != null) {
+      const top = Math.min(y(va), zeroY);
+      const h = Math.max(1.5, Math.abs(zeroY - y(va)));
+      out += `<rect x="${(cx - barW - 1).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${colorA}"/>`;
+    }
+    if (vb != null) {
+      const top = Math.min(y(vb), zeroY);
+      const h = Math.max(1.5, Math.abs(zeroY - y(vb)));
+      out += `<rect x="${(cx + 1).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${colorB}"/>`;
+    }
+    if (i % step === 0 || i === labels.length - 1) {
+      out += `<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="var(--slate)">${esc(lbl)}</text>`;
+    }
+  });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('height', H);
+  svg.innerHTML = out;
+}
+
+function setMacroNote(elId, key, fallbackText) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const custom = MACRO_NOTES && typeof MACRO_NOTES[key] === 'string' ? MACRO_NOTES[key].trim() : '';
+  if (custom) {
+    el.innerHTML = custom;
+  } else {
+    el.textContent = fallbackText || '';
+  }
+}
+
+function renderMacroDetailPage() {
   if (!MACRO_DATA) return;
-  renderHomeKPIs(MACRO_DATA);
-  renderMacroCorridor(MACRO_DATA);
-  renderMacroInflation(MACRO_DATA);
-  renderMacroLiquidity(MACRO_DATA);
-  renderMacroForex(MACRO_DATA);
-  renderMacroDigital(MACRO_DATA);
-  initHomeScrollObserver();
+  const m = MACRO_DATA;
+  const h = m.highlights || {};
+  const dateEl = document.getElementById('macroPageDate');
+  if (dateEl && m.meta && m.meta.as_of) dateEl.textContent = `as on ${m.meta.as_of}`;
+
+  // 1. CPI Inflation
+  if (m.cpi && m.cpi.length) {
+    drawMacroLineChart('macroCpiSvg', m.cpi.map(d => d.label), [
+      { values: m.cpi.map(d => d.overall), color: 'var(--ink)', width: 2.5 },
+      { values: m.cpi.map(d => d.food), color: '#D97706', width: 1.8 },
+      { values: m.cpi.map(d => d.nonfood), color: 'var(--cb)', width: 1.8 }
+    ]);
+    setMacroNote('macroCpiNote', 'cpi', `Headline CPI inflation stands at ${h.cpi_yoy}% y-o-y (Food & Beverage: ${h.food_cpi_yoy}%, Non-Food & Services: ${h.nonfood_cpi_yoy}%).`);
+  }
+
+  // 2. Gross FX Reserves
+  if (m.forex && m.forex.length) {
+    drawMacroLineChart('macroForexDetailSvg', m.forex.map(d => d.label), [
+      { values: m.forex.map(d => d.usd_b), color: 'var(--db)', width: 2.5, area: true }
+    ]);
+    setMacroNote('macroForexNote', 'forex', `Gross foreign exchange reserves reached $${h.fx_usd_b}B (NPR ${h.fx_npr_b != null ? h.fx_npr_b.toLocaleString('en-US') : '—'}B), sufficient for ${h.import_cover_merch} months of merchandise imports (${h.import_cover_ms} months including services).`);
+  }
+
+  // 3. Deposit Share by Type
+  if (m.deposits_share && m.deposits_share.items) {
+    drawMacroHorizontalBars('macroDepositsSvg', m.deposits_share.items.slice(0, 8));
+    setMacroNote('macroDepositsNote', 'deposits', `Total deposits reached NPR ${m.deposits_share.total_b.toLocaleString('en-US')}B (${m.deposits_share.period}). ${h.top_deposit_label} represent ${h.top_deposit_share}% of total deposits.`);
+  }
+
+  // 4. NRB Liquidity Operations
+  if (m.liquidity_ops && m.liquidity_ops.length) {
+    drawMacroGroupedBars(
+      'macroLiquidityOpsSvg',
+      m.liquidity_ops.map(d => d.label),
+      m.liquidity_ops.map(d => d.absorption_b),
+      m.liquidity_ops.map(d => d.injection_b),
+      'var(--cb)', '#D97706'
+    );
+    setMacroNote('macroLiquidityOpsNote', 'liquidity', `In ${h.mo_period}, NRB absorbed NPR ${h.mo_absorption_b != null ? h.mo_absorption_b.toLocaleString('en-US') : '—'}B in excess liquidity (primarily via Standing Deposit Facility: NPR ${h.mo_sdf_b != null ? h.mo_sdf_b.toLocaleString('en-US') : '—'}B).`);
+  }
+
+  // 5. Interbank Turnover
+  if (m.interbank && m.interbank.length) {
+    const ibShow = m.interbank.slice(0, 6);
+    drawMacroGroupedBars(
+      'macroInterbankSvg',
+      ibShow.map(d => d.label),
+      ibShow.map(d => d.amt_prev_b),
+      ibShow.map(d => d.amt_curr_b),
+      'var(--line)', 'var(--db)'
+    );
+    setMacroNote('macroInterbankNote', 'interbank', `Latest reported (${h.ib_month}) overall interbank turnover was NPR ${h.ib_turnover_b}B at a weighted average rate of ${h.ib_rate}%.`);
+  }
+
+  // 6. Monthly Credit & Deposit Flows
+  if (m.credit_flows && m.credit_flows.length) {
+    drawMacroGroupedBars(
+      'macroCreditSvg',
+      m.credit_flows.map(d => d.label),
+      m.credit_flows.map(d => d.deposit_flow_b),
+      m.credit_flows.map(d => d.credit_flow_b),
+      'var(--db)', 'var(--cb)'
+    );
+    setMacroNote('macroCreditNote', 'credit', `Over the first 4 months of FY 2083/84, cumulative private sector credit increased by NPR ${h.credit_4m_b}B against NPR ${h.deposit_4m_b}B in deposit mobilization.`);
+  }
+
+  // 7. Government Finances
+  if (m.gov_finances && m.gov_finances.summary) {
+    const s = m.gov_finances.summary;
+    const sumEl = document.getElementById('macroGovSummary');
+    if (sumEl) {
+      const bal = ((s.rev_curr_4m_b || 0) - (s.exp_curr_4m_b || 0)).toFixed(2);
+      sumEl.innerHTML = `
+        <div class="macro-gov-kpi"><div class="macro-gov-kpi-label">4M Revenue</div><div class="macro-gov-kpi-val">NPR ${s.rev_curr_4m_b.toFixed(1)}B</div><div class="macro-gov-kpi-sub">vs ${s.rev_prev_4m_b.toFixed(1)}B last yr (${h.gov_rev_yoy > 0 ? '+' : ''}${h.gov_rev_yoy}%)</div></div>
+        <div class="macro-gov-kpi"><div class="macro-gov-kpi-label">4M Expenditure</div><div class="macro-gov-kpi-val">NPR ${s.exp_curr_4m_b.toFixed(1)}B</div><div class="macro-gov-kpi-sub">vs ${s.exp_prev_4m_b.toFixed(1)}B last yr (${h.gov_exp_yoy > 0 ? '+' : ''}${h.gov_exp_yoy}%)</div></div>
+        <div class="macro-gov-kpi"><div class="macro-gov-kpi-label">4M Revenue − Exp.</div><div class="macro-gov-kpi-val">NPR ${bal}B</div><div class="macro-gov-kpi-sub">Banking transaction basis</div></div>`;
+    }
+    const fm = m.gov_finances.monthly || [];
+    if (fm.length) {
+      drawMacroGroupedBars('macroGovSvg', fm.map(d => d.label), fm.map(d => d.revenue_b), fm.map(d => d.expenditure_b), 'var(--db)', 'var(--up)');
+    }
+    setMacroNote('macroGovNote', 'fiscal', `Source: ${m.meta.period_note} (${m.meta.source_file}). Monthly figures reflect FCGO / NRB cash basis flows.`);
+  }
+}
+
+let _homeRevealObserver = null;
+function initHomeScrollReveal() {
+  const targets = document.querySelectorAll('#pageDashboard .home-block, #pageDashboard .home-feed-split');
+  if (!targets.length) return;
+  if (_homeRevealObserver) {
+    _homeRevealObserver.disconnect();
+  }
+  if (typeof IntersectionObserver === 'undefined' || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    targets.forEach(el => {
+      el.classList.remove('home-reveal');
+      el.classList.add('is-visible');
+    });
+    return;
+  }
+  targets.forEach(el => el.classList.add('home-reveal'));
+  _homeRevealObserver = new IntersectionObserver((entries, obs) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        obs.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.08, rootMargin: '0px 0px -24px 0px' });
+  targets.forEach(el => _homeRevealObserver.observe(el));
+}
+
+function renderHomePage() {
+  renderHomeNrbDaily();
+  renderHomeMacroHighlights();
+  renderHomeRatesSnapshot();
+  renderHomeFeeds();
+  initHomeScrollReveal();
 }
 
 /* ---- Base rate analytics on Base Rate page ---- */
@@ -1443,43 +2236,43 @@ function renderBRIconDeviationChart(devCat) {
   }
 
   const W = chartWidth(svg);
-  const H = 300;
-  const padL = 44, padR = 14, padT = 22, padB = 22;
-  const plotW = Math.max(120, W - padL - padR);
+  const H = 310;
+  const padL = 16, padR = 16, padT = 30, padB = 28;
+  const plotW = Math.max(160, W - padL - padR);
   const plotH = H - padT - padB;
-  const midY = padT + plotH / 2;
+  const midX = padL + plotW / 2;
 
   const n = sorted.length;
   const r = W < 400 ? 7.5 : (n <= 18 ? 10.5 : 9.5);
-  const maxHalfH = Math.max(24, (plotH / 2) - r - 6);
+  const maxHalfW = Math.max(40, (plotW / 2) - r - 8);
   const maxDev = Math.max(...sorted.map(i => Math.abs(i.history[0].rate - avg)), 0.25);
 
   let svgContent = '';
 
-  // Upper (below avg / green) and Lower (above avg / red) zones
-  svgContent += `<rect x="${padL}" y="${padT}" width="${plotW}" height="${(plotH / 2).toFixed(1)}" fill="rgba(74, 124, 89, 0.045)" rx="4"/>`;
-  svgContent += `<rect x="${padL}" y="${midY.toFixed(1)}" width="${plotW}" height="${(plotH / 2).toFixed(1)}" fill="rgba(184, 83, 62, 0.045)" rx="4"/>`;
+  // Left (below avg / green) and Right (above avg / red) zones
+  svgContent += `<rect x="${padL}" y="${padT}" width="${(plotW / 2).toFixed(1)}" height="${plotH.toFixed(1)}" fill="rgba(74, 124, 89, 0.045)" rx="4"/>`;
+  svgContent += `<rect x="${midX.toFixed(1)}" y="${padT}" width="${(plotW / 2).toFixed(1)}" height="${plotH.toFixed(1)}" fill="rgba(184, 83, 62, 0.045)" rx="4"/>`;
 
-  // Horizontal guide lines
+  // Vertical guide lines
   const guideDev = maxDev * 0.6;
-  const upY = midY - (guideDev / maxDev) * maxHalfH;
-  const dnY = midY + (guideDev / maxDev) * maxHalfH;
-  svgContent += `<line x1="${padL}" y1="${upY.toFixed(1)}" x2="${padL + plotW}" y2="${upY.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
-  svgContent += `<line x1="${padL}" y1="${dnY.toFixed(1)}" x2="${padL + plotW}" y2="${dnY.toFixed(1)}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
-  svgContent += `<text x="${padL - 6}" y="${(upY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#4A7C59">-${guideDev.toFixed(2)}</text>`;
-  svgContent += `<text x="${padL - 6}" y="${(dnY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#B8533E">+${guideDev.toFixed(2)}</text>`;
+  const leftX = midX - (guideDev / maxDev) * maxHalfW;
+  const rightX = midX + (guideDev / maxDev) * maxHalfW;
+  svgContent += `<line x1="${leftX.toFixed(1)}" y1="${padT}" x2="${leftX.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
+  svgContent += `<line x1="${rightX.toFixed(1)}" y1="${padT}" x2="${rightX.toFixed(1)}" y2="${padT + plotH}" stroke="var(--line)" stroke-width="1" stroke-dasharray="2,3"/>`;
+  svgContent += `<text x="${leftX.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#4A7C59">-${guideDev.toFixed(2)} pp</text>`;
+  svgContent += `<text x="${rightX.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" fill="#B8533E">+${guideDev.toFixed(2)} pp</text>`;
 
   // Zone headers
-  svgContent += `<text x="${padL + 8}" y="${padT + 12}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#4A7C59" opacity="0.88">▲ BELOW AVG · LOWER RATE</text>`;
-  svgContent += `<text x="${padL + 8}" y="${H - padB - 6}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#B8533E" opacity="0.88">▼ ABOVE AVG · HIGHER RATE</text>`;
+  svgContent += `<text x="${padL + 8}" y="${padT + 14}" text-anchor="start" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#4A7C59" opacity="0.9">◄ BELOW AVG · LOWER</text>`;
+  svgContent += `<text x="${(padL + plotW - 8).toFixed(1)}" y="${padT + 14}" text-anchor="end" font-size="9.5" font-weight="700" letter-spacing="0.05em" fill="#B8533E" opacity="0.9">ABOVE AVG · HIGHER ►</text>`;
 
-  // Average dividing line
-  svgContent += `<line x1="${padL}" y1="${midY.toFixed(1)}" x2="${padL + plotW}" y2="${midY.toFixed(1)}" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.38"/>`;
-  svgContent += `<text x="${padL - 6}" y="${(midY + 3.5).toFixed(1)}" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="var(--ink)">avg</text>`;
+  // Vertical average dividing line
+  svgContent += `<line x1="${midX.toFixed(1)}" y1="${padT}" x2="${midX.toFixed(1)}" y2="${padT + plotH}" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="5,4" opacity="0.42"/>`;
+  svgContent += `<text x="${midX.toFixed(1)}" y="${(H - 10).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="700" fill="var(--ink)">avg</text>`;
 
-  const minX = padL + r + 10;
-  const maxX = padL + plotW - r - 10;
-  const spanX = Math.max(40, maxX - minX);
+  const minY = padT + r + 20;
+  const maxY = padT + plotH - r - 6;
+  const spanY = Math.max(40, maxY - minY);
   const placed = [];
   const dots = [];
 
@@ -1488,29 +2281,29 @@ function renderBRIconDeviationChart(devCat) {
     const dev = rate - avg;
     const color = dev <= 0 ? '#4A7C59' : '#B8533E';
 
-    const baseX = n === 1 ? padL + plotW / 2 : minX + (idx / (n - 1)) * spanX;
-    let baseY = midY + (dev / maxDev) * maxHalfH;
+    const baseY = n === 1 ? padT + plotH / 2 : minY + (idx / (n - 1)) * spanY;
+    let baseX = midX + (dev / maxDev) * maxHalfW;
 
-    if (dev < -0.005) baseY = Math.min(baseY, midY - r - 3);
-    else if (dev > 0.005) baseY = Math.max(baseY, midY + r + 3);
+    if (dev < -0.005) baseX = Math.min(baseX, midX - r - 4);
+    else if (dev > 0.005) baseX = Math.max(baseX, midX + r + 4);
 
-    const yMinBound = dev < -0.005 ? padT + r + 14 : (dev > 0.005 ? midY + r + 3 : padT + r + 4);
-    const yMaxBound = dev < -0.005 ? midY - r - 3 : (dev > 0.005 ? H - padB - r - 14 : H - padB - r - 4);
+    const xMinBound = dev < -0.005 ? padL + r + 6 : (dev > 0.005 ? midX + r + 4 : padL + r + 6);
+    const xMaxBound = dev < -0.005 ? midX - r - 4 : (dev > 0.005 ? padL + plotW - r - 6 : padL + plotW - r - 6);
 
-    let bestX = baseX;
-    let bestY = Math.min(Math.max(baseY, yMinBound), yMaxBound);
+    let bestX = Math.min(Math.max(baseX, xMinBound), xMaxBound);
+    let bestY = Math.min(Math.max(baseY, minY), maxY);
     let placedOk = false;
 
-    for (let yOff = 0; yOff <= maxHalfH; yOff += r * 0.75) {
-      const yCandidates = yOff === 0 ? [0] : (dev <= 0 ? [-yOff, yOff] : [yOff, -yOff]);
-      for (const dy of yCandidates) {
-        const tryY = bestY + dy;
-        if (tryY < yMinBound || tryY > yMaxBound) continue;
-        for (let xOff = 0; xOff <= r * 3.5; xOff += r * 0.7) {
-          const xCandidates = xOff === 0 ? [0] : [xOff, -xOff];
-          for (const dx of xCandidates) {
-            const tryX = baseX + dx;
-            if (tryX < minX - 4 || tryX > maxX + 4) continue;
+    for (let xOff = 0; xOff <= maxHalfW; xOff += r * 0.75) {
+      const xCandidates = xOff === 0 ? [0] : (dev <= 0 ? [-xOff, xOff] : [xOff, -xOff]);
+      for (const dx of xCandidates) {
+        const tryX = bestX + dx;
+        if (tryX < xMinBound || tryX > xMaxBound) continue;
+        for (let yOff = 0; yOff <= r * 3.5; yOff += r * 0.7) {
+          const yCandidates = yOff === 0 ? [0] : [yOff, -yOff];
+          for (const dy of yCandidates) {
+            const tryY = baseY + dy;
+            if (tryY < minY - 4 || tryY > maxY + 4) continue;
             const hit = placed.some(p => {
               const pdx = p.x - tryX, pdy = p.y - tryY;
               return (pdx * pdx + pdy * pdy) < (r * 2.1) * (r * 2.1);
@@ -1533,9 +2326,9 @@ function renderBRIconDeviationChart(devCat) {
     dots.push({ id: inst.id, name: inst.name, rate, dev, color, x: bestX, y: bestY });
   });
 
-  // Stems from average line to each icon
+  // Horizontal stems from vertical average line to each icon
   dots.forEach(d => {
-    svgContent += `<line x1="${d.x.toFixed(1)}" y1="${midY.toFixed(1)}" x2="${d.x.toFixed(1)}" y2="${d.y.toFixed(1)}" stroke="${d.color}" stroke-width="1.2" stroke-opacity="0.28"/>`;
+    svgContent += `<line x1="${midX.toFixed(1)}" y1="${d.y.toFixed(1)}" x2="${d.x.toFixed(1)}" y2="${d.y.toFixed(1)}" stroke="${d.color}" stroke-width="1.2" stroke-opacity="0.28"/>`;
   });
 
   // Logo icons
@@ -1555,12 +2348,12 @@ function renderBRIconDeviationChart(devCat) {
       </g>`;
   });
 
-  // Avg pill badge on average line
+  // Avg pill badge centered at the top of the vertical average line
   const badgeText = `avg ${avg.toFixed(2)}%`;
   const badgeW = badgeText.length * 6.4 + 14;
   svgContent += `
-    <rect x="${(padL + plotW - badgeW).toFixed(1)}" y="${(midY - 11).toFixed(1)}" width="${badgeW.toFixed(1)}" height="22" rx="6" fill="var(--ink)"/>
-    <text x="${(padL + plotW - badgeW / 2).toFixed(1)}" y="${(midY + 3.5).toFixed(1)}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="#C9A961" font-weight="700">${badgeText}</text>`;
+    <rect x="${(midX - badgeW / 2).toFixed(1)}" y="4" width="${badgeW.toFixed(1)}" height="21" rx="6" fill="var(--ink)"/>
+    <text x="${midX.toFixed(1)}" y="18" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10.5" fill="#C9A961" font-weight="700">${badgeText}</text>`;
 
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.setAttribute('height', H);
@@ -2930,6 +3723,8 @@ function navigateTo(page, opts = {}) {
 
   const isDataPage = page === 'base_rate' || page === 'interest_spread' || page === 'base_rate_spread';
   const isQuarterlyPage = page === 'quarterly_indicators';
+  const isMacroPage = page === 'macro';
+  const isCircularsPage = page === 'circulars';
   const isArticlesPage = page === 'articles';
   const isComingSoon = page === 'npl' || page === 'capital_adequacy' || page === 'loans_deposits';
   const histView = document.getElementById('historyView');
@@ -2942,6 +3737,10 @@ function navigateTo(page, opts = {}) {
   if (document.getElementById('pageQuarterly')) {
     document.getElementById('pageQuarterly').classList.toggle('active', isQuarterlyPage);
   }
+  const pageMacro = document.getElementById('pageMacro');
+  if (pageMacro) pageMacro.classList.toggle('active', isMacroPage);
+  const pageCirculars = document.getElementById('pageCirculars');
+  if (pageCirculars) pageCirculars.classList.toggle('active', isCircularsPage);
   const pageArticles = document.getElementById('pageArticles');
   if (pageArticles) pageArticles.classList.toggle('active', isArticlesPage);
   const pageCS = document.getElementById('pageComingSoon');
@@ -2967,6 +3766,15 @@ function navigateTo(page, opts = {}) {
     applyBRViewVisibility(activeSubTab || 'commercial_banks');
   } else if (isQuarterlyPage) {
     renderQuarterlyView(activeQCat || 'commercial_banks');
+  } else if (isMacroPage) {
+    renderMacroDetailPage();
+  } else if (isCircularsPage) {
+    renderCircularsList(circularSearchQuery);
+    if (opts.circularSlug) {
+      openCircular(opts.circularSlug, { pushState: false });
+    } else {
+      closeCircular({ pushState: false });
+    }
   } else if (isArticlesPage) {
     if (opts.articleSlug) {
       openArticle(opts.articleSlug, { pushState: false });
@@ -2982,13 +3790,21 @@ function navigateTo(page, opts = {}) {
     if (csLabel) csLabel.textContent = labels[page] || 'this data';
   }
 
-  if (opts.pushState !== false && (page === 'dashboard' || isDataPage || isQuarterlyPage || isArticlesPage)) {
+  if (opts.pushState !== false && (page === 'dashboard' || isDataPage || isQuarterlyPage || isMacroPage || isCircularsPage || isArticlesPage)) {
     const articleSlugParam = (isArticlesPage && document.getElementById('articleDetailView') && document.getElementById('articleDetailView').style.display !== 'none') ? activeArticleSlug : null;
-    const url = urlForPage(page, page === 'quarterly_indicators' ? activeQCat : activeSubTab, opts.articleSlug || articleSlugParam);
+    const circularSlugParam = (isCircularsPage && document.getElementById('circularDetailView') && document.getElementById('circularDetailView').style.display !== 'none') ? activeCircularSlug : null;
+    const itemSlugParam = isCircularsPage ? (opts.circularSlug || circularSlugParam) : (opts.articleSlug || articleSlugParam);
+    const url = urlForPage(page, page === 'quarterly_indicators' ? activeQCat : activeSubTab, itemSlugParam);
     if (location.pathname !== url) history.pushState(null, '', url);
   }
 
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  if (opts.hash) {
+    setTimeout(() => {
+      document.getElementById(opts.hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  } else {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 }
 
 /* ========= ARTICLES / INSIGHTS ENGINE ========= */
@@ -3113,7 +3929,7 @@ function openArticle(slug, opts = {}) {
       </div>
 
       <div class="article-footer-nav">
-        <button class="back-link" id="articleBottomBackBtn" style="margin-bottom:0">← Back to all articles</button>
+        <button class="back-link" id="articleBottomBackBtn" style="margin-bottom:0">Back to all articles</button>
         <button class="article-share-btn" id="articleShareBtn">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
           <span>Share / Copy Link</span>
@@ -3371,6 +4187,475 @@ function closeArticle(opts = {}) {
   }
 }
 
+/* ========= CIRCULARS & NO-LOGIN DISCUSSION FORUM ========= */
+const FORUM_LOCAL_COMMENTS_KEY = 'bsn_forum_demo_comments_v1';
+const FORUM_LOCAL_VOTES_KEY = 'bsn_forum_user_votes_v1';
+const FORUM_VOTER_ID_KEY = 'bsn_forum_voter_id';
+const FORUM_AUTHOR_KEY = 'bsn_forum_author';
+
+function isLiveForumConfigured() {
+  return Boolean(FORUM_CONFIG.supabaseUrl && FORUM_CONFIG.supabaseAnonKey);
+}
+
+function getForumVoterToken() {
+  let token = localStorage.getItem(FORUM_VOTER_ID_KEY);
+  if (!token || token.length < 8) {
+    token = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : 'v_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem(FORUM_VOTER_ID_KEY, token);
+  }
+  return token;
+}
+
+function getUserForumVotes() {
+  try {
+    return JSON.parse(localStorage.getItem(FORUM_LOCAL_VOTES_KEY) || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveUserForumVote(commentId, voteVal) {
+  const votes = getUserForumVotes();
+  if (voteVal === 0) delete votes[commentId];
+  else votes[commentId] = voteVal;
+  localStorage.setItem(FORUM_LOCAL_VOTES_KEY, JSON.stringify(votes));
+}
+
+function getDemoForumStore() {
+  try {
+    return JSON.parse(localStorage.getItem(FORUM_LOCAL_COMMENTS_KEY) || '{}') || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveDemoForumStore(store) {
+  localStorage.setItem(FORUM_LOCAL_COMMENTS_KEY, JSON.stringify(store));
+}
+
+function fmtRelativeTime(iso) {
+  if (!iso) return '';
+  const ts = new Date(iso).getTime();
+  if (isNaN(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  if (diffSec < 2592000) return `${Math.floor(diffSec / 86400)}d ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function attachCircularRowListeners(scopeEl = document) {
+  scopeEl.querySelectorAll('.circular-list-row').forEach(row => {
+    row.addEventListener('click', e => {
+      if (e.target.closest('a') && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
+      e.preventDefault();
+      openCircular(row.dataset.cslug);
+    });
+    row.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openCircular(row.dataset.cslug);
+      }
+    });
+  });
+}
+
+function renderCircularRowHTML(circ) {
+  const slug = esc(circ.slug);
+  const dateTxt = circ.date_nepali || circ.date || '—';
+  const noBadge = circ.circular_no ? `<span class="circular-ref-badge">${esc(circ.circular_no)}</span>` : '—';
+  const appliesBadge = circ.applies_to ? `<span class="circular-applies-badge">${esc(circ.applies_to)}</span>` : '—';
+  return `
+    <tr class="circular-list-row" data-cslug="${slug}" tabindex="0" role="button">
+      <td data-label="Circular No.">${noBadge}</td>
+      <td data-label="Circular Name"><a class="circ-name-link" href="/circulars/${slug}/">${esc(circ.title)}</a></td>
+      <td data-label="Applies To">${appliesBadge}</td>
+      <td class="num" data-label="Date"><span class="circ-table-date">${esc(dateTxt)}</span></td>
+      <td data-label=""><span class="circ-table-arrow" aria-hidden="true">→</span></td>
+    </tr>
+  `;
+}
+
+function syncCircularMobileSelect() {
+  const sel = document.getElementById('circularMobileSelect');
+  if (!sel || !CIRCULARS_DATA || !CIRCULARS_DATA.length) return;
+  if (sel.options.length !== CIRCULARS_DATA.length) {
+    sel.innerHTML = CIRCULARS_DATA.map(c => {
+      const noPart = c.circular_no ? `${c.circular_no} · ` : '';
+      const datePart = (c.date_nepali || c.date) ? ` (${c.date_nepali || c.date})` : '';
+      return `<option value="${esc(c.slug)}">${esc(noPart + c.title + datePart)}</option>`;
+    }).join('');
+  }
+  if (activeCircularSlug) sel.value = activeCircularSlug;
+}
+
+function renderCircularsList(query = '') {
+  circularSearchQuery = query;
+  const listEl = document.getElementById('circularsList');
+  if (!listEl) return;
+
+  syncCircularMobileSelect();
+
+  const q = (query || '').trim().toLowerCase();
+  const filtered = (CIRCULARS_DATA || []).filter(c => {
+    if (!q) return true;
+    const changesStr = (c.key_changes || []).join(' ').toLowerCase();
+    return (
+      (c.title && c.title.toLowerCase().includes(q)) ||
+      (c.circular_no && c.circular_no.toLowerCase().includes(q)) ||
+      (c.date_nepali && c.date_nepali.toLowerCase().includes(q)) ||
+      (c.date && c.date.toLowerCase().includes(q)) ||
+      (c.applies_to && c.applies_to.toLowerCase().includes(q)) ||
+      (c.summary && c.summary.toLowerCase().includes(q)) ||
+      changesStr.includes(q)
+    );
+  });
+
+  if (filtered.length === 0) {
+    if (!CIRCULARS_DATA || CIRCULARS_DATA.length === 0) {
+      const existing = listEl.querySelectorAll('.circular-list-row');
+      if (existing.length > 0) {
+        attachCircularRowListeners(listEl);
+        return;
+      }
+    }
+    listEl.innerHTML = `<tr><td colspan="5" style="padding:36px 24px;text-align:center;font-size:13.5px;color:var(--slate)">No matching circulars found.</td></tr>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map(renderCircularRowHTML).join('');
+  attachCircularRowListeners(listEl);
+}
+
+function openCircular(slug, opts = {}) {
+  const circ = (CIRCULARS_DATA || []).find(c => c.slug === slug || c.id === slug);
+  if (!circ) {
+    closeCircular({ pushState: opts.pushState });
+    return;
+  }
+
+  activeCircularSlug = circ.slug;
+  forumOpenReplyId = null;
+
+  const listEl = document.getElementById('circularsListView');
+  const detailEl = document.getElementById('circularDetailView');
+  if (listEl) listEl.style.display = 'none';
+  if (detailEl) detailEl.style.display = 'block';
+
+  const mobSel = document.getElementById('circularMobileSelect');
+  if (mobSel) mobSel.value = circ.slug;
+
+  const contentEl = document.getElementById('circularReaderContent');
+
+  const changesHtml = (circ.key_changes && circ.key_changes.length)
+    ? `
+      <div class="article-takeaways-box">
+        <div class="article-takeaways-title">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+          Simplified Key Points
+        </div>
+        <ul>${circ.key_changes.map(k => `<li>${esc(k)}</li>`).join('')}</ul>
+      </div>`
+    : '';
+
+  const officialBtn = circ.official_url
+    ? `<a class="circular-official-link" href="${esc(circ.official_url)}" target="_blank" rel="noopener">Official NRB Circulars ↗</a>`
+    : '';
+
+  if (contentEl && contentEl.dataset.renderedSlug !== circ.slug) {
+    contentEl.dataset.renderedSlug = circ.slug;
+    contentEl.innerHTML = `
+      <div class="article-reader-header">
+        <div class="circular-row-top" style="margin-bottom:10px">
+          ${circ.circular_no ? `<span class="circular-ref-badge">${esc(circ.circular_no)}</span>` : ''}
+          ${circ.applies_to ? `<span class="circular-applies-badge">${esc(circ.applies_to)}</span>` : ''}
+        </div>
+        <h1 class="article-reader-title">${esc(circ.title)}</h1>
+        <div class="article-reader-subinfo">
+          <span>${esc(circ.date_nepali || circ.date || '')}</span>
+        </div>
+      </div>
+
+      ${changesHtml}
+
+      <div class="article-body">
+        ${circ.content || ''}
+      </div>
+
+      <div class="article-footer-nav">
+        <div>${officialBtn}</div>
+        <button class="article-share-btn" id="circularShareBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+          <span>Share / Copy Link</span>
+        </button>
+      </div>
+    `;
+  }
+
+  document.getElementById('circularShareBtn')?.addEventListener('click', () => {
+    const shareUrl = `${window.location.origin}/circulars/${circ.slug}/`;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl).then(() => {
+        const span = document.querySelector('#circularShareBtn span');
+        if (span) {
+          const prev = span.textContent;
+          span.textContent = 'Link Copied!';
+          setTimeout(() => { span.textContent = prev; }, 2000);
+        }
+      });
+    }
+  });
+
+  const savedName = localStorage.getItem(FORUM_AUTHOR_KEY) || '';
+  const nameInput = document.getElementById('forumNameInput');
+  if (nameInput && !nameInput.value && savedName) nameInput.value = savedName;
+
+  loadCircularForum(circ.slug);
+
+  if (opts.pushState !== false) {
+    const url = urlForPage('circulars', null, circ.slug);
+    if (location.pathname !== url) history.pushState(null, '', url);
+  }
+  if (opts.scroll !== false) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+function closeCircular(opts = {}) {
+  activeCircularSlug = null;
+  forumOpenReplyId = null;
+
+  const listEl = document.getElementById('circularsListView');
+  const detailEl = document.getElementById('circularDetailView');
+  if (detailEl) detailEl.style.display = 'none';
+  if (listEl) listEl.style.display = 'block';
+
+  if (opts.pushState !== false) {
+    const url = urlForPage('circulars');
+    if (location.pathname !== url) history.pushState(null, '', url);
+  }
+}
+
+function supabaseHeaders(extra = {}) {
+  return {
+    apikey: FORUM_CONFIG.supabaseAnonKey,
+    Authorization: `Bearer ${FORUM_CONFIG.supabaseAnonKey}`,
+    'Content-Type': 'application/json',
+    ...extra
+  };
+}
+
+async function fetchCommentsForCircular(slug) {
+  if (!isLiveForumConfigured()) {
+    const store = getDemoForumStore();
+    return (store[slug] || []).slice();
+  }
+  const base = FORUM_CONFIG.supabaseUrl.replace(/\/+$/, '');
+  const url = `${base}/rest/v1/circular_comments?circular_slug=eq.${encodeURIComponent(slug)}&is_hidden=eq.false&order=created_at.asc`;
+  const res = await fetch(url, { headers: supabaseHeaders() });
+  if (!res.ok) throw new Error(`Forum fetch failed (${res.status})`);
+  return await res.json();
+}
+
+async function createCircularComment({ slug, parentId, authorName, body }) {
+  const cleanName = (authorName || '').trim().slice(0, 40) || 'Anonymous';
+  const cleanBody = (body || '').trim();
+  if (!isLiveForumConfigured()) {
+    const store = getDemoForumStore();
+    const list = store[slug] || [];
+    const created = {
+      id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'c_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+      circular_slug: slug,
+      parent_id: parentId || null,
+      author_name: cleanName,
+      body: cleanBody,
+      upvotes: 0,
+      downvotes: 0,
+      created_at: new Date().toISOString()
+    };
+    list.push(created);
+    store[slug] = list;
+    saveDemoForumStore(store);
+    return created;
+  }
+  const base = FORUM_CONFIG.supabaseUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}/rest/v1/circular_comments`, {
+    method: 'POST',
+    headers: supabaseHeaders({ Prefer: 'return=representation' }),
+    body: JSON.stringify({
+      circular_slug: slug,
+      parent_id: parentId || null,
+      author_name: cleanName,
+      body: cleanBody
+    })
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || `Failed to post (${res.status})`);
+  }
+  const rows = await res.json();
+  return rows[0];
+}
+
+async function castVoteOnComment(slug, commentId, nextVote) {
+  const voterToken = getForumVoterToken();
+  if (!isLiveForumConfigured()) {
+    const store = getDemoForumStore();
+    const list = store[slug] || [];
+    const item = list.find(c => c.id === commentId);
+    if (!item) return null;
+    const prevVote = getUserForumVotes()[commentId] || 0;
+    if (prevVote === 1) item.upvotes = Math.max(0, (item.upvotes || 0) - 1);
+    if (prevVote === -1) item.downvotes = Math.max(0, (item.downvotes || 0) - 1);
+    if (nextVote === 1) item.upvotes = (item.upvotes || 0) + 1;
+    if (nextVote === -1) item.downvotes = (item.downvotes || 0) + 1;
+    saveDemoForumStore(store);
+    saveUserForumVote(commentId, nextVote);
+    return { upvotes: item.upvotes, downvotes: item.downvotes, user_vote: nextVote };
+  }
+  const base = FORUM_CONFIG.supabaseUrl.replace(/\/+$/, '');
+  const res = await fetch(`${base}/rest/v1/rpc/cast_circular_vote`, {
+    method: 'POST',
+    headers: supabaseHeaders(),
+    body: JSON.stringify({
+      p_comment_id: commentId,
+      p_voter_token: voterToken,
+      p_vote: nextVote
+    })
+  });
+  if (!res.ok) throw new Error(`Vote failed (${res.status})`);
+  const rows = await res.json();
+  const row = Array.isArray(rows) ? rows[0] : rows;
+  saveUserForumVote(commentId, nextVote);
+  return row;
+}
+
+function validateForumInput(body, hpVal) {
+  if (hpVal && hpVal.trim()) return 'Submission rejected.';
+  const clean = (body || '').trim();
+  if (clean.length < 2) return 'Please write at least 2 characters.';
+  if (clean.length > 1000) return 'Comment must be 1,000 characters or fewer.';
+  if (/https?:\/\//i.test(clean)) return 'Links (http/https) are disabled to prevent spam.';
+  const now = Date.now();
+  if (now - forumLastPostAt < 8000) return 'Please wait a few seconds before posting again.';
+  return null;
+}
+
+function buildForumTree(comments) {
+  const byId = new Map();
+  const roots = [];
+  comments.forEach(c => byId.set(c.id, { ...c, replies: [] }));
+  byId.forEach(node => {
+    if (node.parent_id && byId.has(node.parent_id)) {
+      byId.get(node.parent_id).replies.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+  const sortFn = (a, b) => {
+    if (forumSortMode === 'new') {
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    }
+    const sa = (a.upvotes || 0) - (a.downvotes || 0);
+    const sb = (b.upvotes || 0) - (b.downvotes || 0);
+    if (sb !== sa) return sb - sa;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  };
+  roots.sort(sortFn);
+  roots.forEach(r => r.replies.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()));
+  return roots;
+}
+
+function renderCommentNodeHTML(node, isReply = false) {
+  const userVote = getUserForumVotes()[node.id] || 0;
+  const up = node.upvotes || 0;
+  const down = node.downvotes || 0;
+  const net = up - down;
+  const showReplyBox = forumOpenReplyId === node.id;
+
+  const repliesHTML = (node.replies && node.replies.length)
+    ? `<div class="forum-replies">${node.replies.map(r => renderCommentNodeHTML(r, true)).join('')}</div>`
+    : '';
+
+  const replyFormHTML = showReplyBox
+    ? `
+      <form class="forum-inline-reply" data-reply-form="${esc(node.id)}">
+        <div class="forum-compose-row">
+          <input type="text" class="forum-input forum-name-input" data-reply-name maxlength="40" placeholder="Your name (optional, defaults to Anonymous)" value="${esc(localStorage.getItem(FORUM_AUTHOR_KEY) || '')}">
+        </div>
+        <textarea class="forum-input forum-textarea" data-reply-body rows="2" maxlength="1000" placeholder="Write a reply… (no links allowed)"></textarea>
+        <div class="forum-compose-foot">
+          <span class="forum-msg" data-reply-msg></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="forum-cancel-btn" data-reply-cancel>Cancel</button>
+            <button type="submit" class="forum-submit-btn">Post Reply</button>
+          </div>
+        </div>
+      </form>`
+    : '';
+
+  return `
+    <div class="forum-comment${isReply ? ' is-reply' : ''}" data-comment-id="${esc(node.id)}">
+      <div class="forum-comment-head">
+        <div class="forum-author-wrap">
+          <span class="forum-author">${esc(node.author_name || 'Anonymous')}</span>
+          <span class="forum-time">${esc(fmtRelativeTime(node.created_at))}</span>
+        </div>
+      </div>
+      <div class="forum-body">${esc(node.body)}</div>
+      <div class="forum-actions">
+        <div class="forum-vote-group">
+          <button type="button" class="forum-vote-btn${userVote === 1 ? ' voted-up' : ''}" data-vote-id="${esc(node.id)}" data-vote-dir="1" title="Upvote" aria-label="Upvote">▲</button>
+          <span class="forum-vote-score" title="${up} upvotes · ${down} downvotes">${net}</span>
+          <button type="button" class="forum-vote-btn${userVote === -1 ? ' voted-down' : ''}" data-vote-id="${esc(node.id)}" data-vote-dir="-1" title="Downvote" aria-label="Downvote">▼</button>
+        </div>
+        ${!isReply ? `<button type="button" class="forum-reply-trigger" data-reply-toggle="${esc(node.id)}">Reply</button>` : ''}
+      </div>
+      ${replyFormHTML}
+      ${repliesHTML}
+    </div>
+  `;
+}
+
+function renderForumThreads(slug) {
+  const comments = forumCommentsCache[slug] || [];
+  const countEl = document.getElementById('forumCommentCount');
+  const noteEl = document.getElementById('forumStatusNote');
+  const listEl = document.getElementById('forumThreadList');
+  if (!listEl) return;
+
+  if (countEl) countEl.textContent = String(comments.length);
+  if (noteEl) {
+    noteEl.textContent = isLiveForumConfigured()
+      ? 'Open discussion · No login required'
+      : 'Preview mode (saved locally in this browser) — add Supabase keys in js/app.js for shared public discussions';
+  }
+
+  if (comments.length === 0) {
+    listEl.innerHTML = `<div class="forum-empty">No comments yet. Be the first to share your thoughts or questions on this circular.</div>`;
+    return;
+  }
+
+  const tree = buildForumTree(comments);
+  listEl.innerHTML = tree.map(node => renderCommentNodeHTML(node, false)).join('');
+}
+
+async function loadCircularForum(slug) {
+  const listEl = document.getElementById('forumThreadList');
+  if (listEl) listEl.innerHTML = `<div class="forum-empty">Loading discussion…</div>`;
+  try {
+    const comments = await fetchCommentsForCircular(slug);
+    forumCommentsCache[slug] = comments;
+    if (activeCircularSlug === slug) renderForumThreads(slug);
+  } catch (err) {
+    console.error('Forum load error:', err);
+    if (listEl) listEl.innerHTML = `<div class="forum-empty">Could not load discussion right now. Please try again later.</div>`;
+  }
+}
+
 /* ---- Search ---- */
 function applySearch(category, query) {
   const q = query.trim().toLowerCase();
@@ -3541,6 +4826,15 @@ function init() {
     });
   }
 
+  // Home NRB Daily / YTD change toggle
+  document.querySelectorAll('[data-nrbmode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      activeNrbMode = btn.dataset.nrbmode;
+      document.querySelectorAll('[data-nrbmode]').forEach(b => b.classList.toggle('active', b.dataset.nrbmode === activeNrbMode));
+      renderHomeNrbDaily();
+    });
+  });
+
   // Home Digital Payments mode switcher (Amount vs Transaction Count)
   document.querySelectorAll('[data-digmode]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -3636,14 +4930,185 @@ function init() {
     });
   }
 
-  // Pre-rendered article rows listener
+  // Pre-rendered article & circular rows listeners
   attachArticleRowListeners(document);
+  attachCircularRowListeners(document);
+
+  // Circular search input
+  const circSearch = document.getElementById('circularSearchInput');
+  if (circSearch) {
+    circSearch.addEventListener('input', e => {
+      renderCircularsList(e.target.value);
+    });
+  }
+
+  // Macro back button
+  const macroBackBtn = document.getElementById('macroBackBtn');
+  if (macroBackBtn) {
+    macroBackBtn.addEventListener('click', e => {
+      e.preventDefault();
+      navigateTo('dashboard');
+    });
+  }
+
+  // Circular back button (collapses reader + forum, returns to Find Circulars list)
+  const circBackBtn = document.getElementById('circularBackBtn');
+  if (circBackBtn) {
+    circBackBtn.addEventListener('click', e => {
+      e.preventDefault();
+      closeCircular();
+    });
+  }
+
+  // Circular tablet/mobile selector
+  const circMobileSel = document.getElementById('circularMobileSelect');
+  if (circMobileSel) {
+    circMobileSel.addEventListener('change', e => {
+      if (e.target.value) openCircular(e.target.value);
+    });
+  }
+
+  // Forum sort toggle (Top / Newest)
+  document.querySelectorAll('[data-forum-sort]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      forumSortMode = btn.dataset.forumSort;
+      document.querySelectorAll('[data-forum-sort]').forEach(b => b.classList.toggle('active', b.dataset.forumSort === forumSortMode));
+      if (activeCircularSlug) renderForumThreads(activeCircularSlug);
+    });
+  });
+
+  // Main forum comment submit
+  const forumForm = document.getElementById('forumMainForm');
+  if (forumForm) {
+    forumForm.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!activeCircularSlug) return;
+      const nameInput = document.getElementById('forumNameInput');
+      const bodyInput = document.getElementById('forumBodyInput');
+      const hpInput = document.getElementById('forumWebsiteHp');
+      const msgEl = document.getElementById('forumFormMsg');
+      const submitBtn = document.getElementById('forumSubmitBtn');
+
+      const err = validateForumInput(bodyInput ? bodyInput.value : '', hpInput ? hpInput.value : '');
+      if (err) {
+        if (msgEl) { msgEl.textContent = err; msgEl.classList.add('is-error'); }
+        return;
+      }
+
+      if (msgEl) { msgEl.textContent = ''; msgEl.classList.remove('is-error'); }
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const cleanAuthor = (nameInput ? nameInput.value : '').trim();
+        if (cleanAuthor) localStorage.setItem(FORUM_AUTHOR_KEY, cleanAuthor);
+        const created = await createCircularComment({
+          slug: activeCircularSlug,
+          parentId: null,
+          authorName: cleanAuthor,
+          body: bodyInput.value
+        });
+        forumLastPostAt = Date.now();
+        if (bodyInput) bodyInput.value = '';
+        forumCommentsCache[activeCircularSlug] = [...(forumCommentsCache[activeCircularSlug] || []), created];
+        renderForumThreads(activeCircularSlug);
+        renderCircularsList(circularSearchQuery);
+      } catch (postErr) {
+        console.error(postErr);
+        if (msgEl) { msgEl.textContent = 'Could not post comment right now.'; msgEl.classList.add('is-error'); }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
+
+  // Forum thread interactions (upvote/downvote, reply toggle, reply submit)
+  const forumList = document.getElementById('forumThreadList');
+  if (forumList) {
+    forumList.addEventListener('click', async e => {
+      const voteBtn = e.target.closest('[data-vote-id]');
+      if (voteBtn && activeCircularSlug) {
+        const cid = voteBtn.dataset.voteId;
+        const dir = parseInt(voteBtn.dataset.voteDir, 10);
+        const prevVote = getUserForumVotes()[cid] || 0;
+        const nextVote = prevVote === dir ? 0 : dir;
+        voteBtn.disabled = true;
+        try {
+          const updated = await castVoteOnComment(activeCircularSlug, cid, nextVote);
+          if (updated) {
+            const arr = forumCommentsCache[activeCircularSlug] || [];
+            const target = arr.find(c => c.id === cid);
+            if (target) {
+              target.upvotes = updated.upvotes;
+              target.downvotes = updated.downvotes;
+            }
+            renderForumThreads(activeCircularSlug);
+          }
+        } catch (voteErr) {
+          console.error(voteErr);
+        } finally {
+          voteBtn.disabled = false;
+        }
+        return;
+      }
+
+      const replyToggle = e.target.closest('[data-reply-toggle]');
+      if (replyToggle && activeCircularSlug) {
+        const cid = replyToggle.dataset.replyToggle;
+        forumOpenReplyId = forumOpenReplyId === cid ? null : cid;
+        renderForumThreads(activeCircularSlug);
+        return;
+      }
+
+      if (e.target.closest('[data-reply-cancel]') && activeCircularSlug) {
+        forumOpenReplyId = null;
+        renderForumThreads(activeCircularSlug);
+      }
+    });
+
+    forumList.addEventListener('submit', async e => {
+      const replyForm = e.target.closest('[data-reply-form]');
+      if (!replyForm || !activeCircularSlug) return;
+      e.preventDefault();
+      const parentId = replyForm.dataset.replyForm;
+      const nameEl = replyForm.querySelector('[data-reply-name]');
+      const bodyEl = replyForm.querySelector('[data-reply-body]');
+      const msgEl = replyForm.querySelector('[data-reply-msg]');
+      const submitBtn = replyForm.querySelector('.forum-submit-btn');
+
+      const err = validateForumInput(bodyEl ? bodyEl.value : '', '');
+      if (err) {
+        if (msgEl) { msgEl.textContent = err; msgEl.classList.add('is-error'); }
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const cleanAuthor = (nameEl ? nameEl.value : '').trim();
+        if (cleanAuthor) localStorage.setItem(FORUM_AUTHOR_KEY, cleanAuthor);
+        const created = await createCircularComment({
+          slug: activeCircularSlug,
+          parentId,
+          authorName: cleanAuthor,
+          body: bodyEl.value
+        });
+        forumLastPostAt = Date.now();
+        forumOpenReplyId = null;
+        forumCommentsCache[activeCircularSlug] = [...(forumCommentsCache[activeCircularSlug] || []), created];
+        renderForumThreads(activeCircularSlug);
+        renderCircularsList(circularSearchQuery);
+      } catch (replyErr) {
+        console.error(replyErr);
+        if (msgEl) { msgEl.textContent = 'Could not post reply right now.'; msgEl.classList.add('is-error'); }
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
+  }
 
   if (!ENABLED_PAGES.quarterly_indicators && location.pathname.includes('quarterly-indicators')) {
     history.replaceState(null, '', urlForPage('base_rate_spread', activeSubTab));
   }
   applyIndicatorUI(currentIndicator);
-  navigateTo(currentPage, { pushState: false, articleSlug: _initialLoc.articleSlug });
+  navigateTo(currentPage, { pushState: false, articleSlug: _initialLoc.articleSlug, circularSlug: _initialLoc.circularSlug });
   if (currentPage === 'quarterly_indicators' && ENABLED_PAGES.quarterly_indicators) {
     renderQuarterlyView(activeQCat);
   } else if (currentPage === 'articles') {
@@ -3660,13 +5125,13 @@ function init() {
 window.addEventListener('popstate', () => {
   if (!DATA) return;
   const loc = parseLocationPath();
-  navigateTo(loc.page, { pushState: false, articleSlug: loc.articleSlug });
+  navigateTo(loc.page, { pushState: false, articleSlug: loc.articleSlug, circularSlug: loc.circularSlug });
   if (loc.page === 'quarterly_indicators') {
     renderQuarterlyView(loc.category);
   } else if (loc.page === 'articles') {
     if (loc.articleSlug) openArticle(loc.articleSlug, { pushState: false });
     else closeArticle({ pushState: false });
-  } else if (loc.page !== 'dashboard') {
+  } else if (loc.page === 'base_rate_spread' || loc.page === 'base_rate' || loc.page === 'interest_spread') {
     setActiveSubTab(loc.category, { pushState: false });
   }
 });
@@ -3683,6 +5148,8 @@ window.addEventListener('resize', () => {
 
     if (currentPage === 'dashboard') {
       renderDashboard();
+    } else if (currentPage === 'macro') {
+      renderMacroDetailPage();
     } else if (currentPage === 'quarterly_indicators') {
       renderQuarterlyView(activeQCat);
     } else if (document.getElementById('historyView') && document.getElementById('historyView').classList.contains('active') && activeInstId) {
@@ -3700,7 +5167,7 @@ window.addEventListener('resize', () => {
 
 function getRelativeDataPath() {
   const parts = location.pathname.split('/').filter(p => p && !p.endsWith('.html'));
-  const slugs = new Set(['base-rate-spread', 'quarterly-indicators', 'base-rate', 'interest-spread', 'articles']);
+  const slugs = new Set(['base-rate-spread', 'quarterly-indicators', 'base-rate', 'interest-spread', 'macro', 'circulars', 'articles']);
   const idx = parts.findIndex(p => slugs.has(p));
   if (idx >= 0) {
     const stepsBack = parts.length - idx;
@@ -3713,7 +5180,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=10.4';
+  const qs = '?v=36.0';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,
@@ -3746,8 +5213,11 @@ Promise.all([
   fetchJSON('reference.json').catch(() => ({})),
   ENABLED_PAGES.quarterly_indicators ? fetchJSON('quarterly-indicators.json').catch(() => ({})) : Promise.resolve({}),
   fetchJSON('articles.json').catch(() => ([])),
-  ENABLED_PAGES.home ? fetchJSON('macro.json').catch(() => null) : Promise.resolve(null)
-]).then(([monthlyData, refData, qData, articlesData, macroData]) => {
+  fetchJSON('circulars.json').catch(() => ([])),
+  fetchJSON('nrb-daily.json').catch(() => null),
+  fetchJSON('macro.json').catch(() => null),
+  fetchJSON('macro-notes.json').catch(() => null)
+]).then(([monthlyData, refData, qData, articlesData, circularsData, nrbDailyData, macroData, macroNotes]) => {
   const baseData = { commercial_banks: [], development_banks: [], finance_companies: [] };
   const spreadData = { commercial_banks: [], development_banks: [], finance_companies: [] };
 
@@ -3807,7 +5277,10 @@ Promise.all([
   });
   QUARTERLY_DATA = cleanQData;
   ARTICLES_DATA = Array.isArray(articlesData) ? articlesData : [];
+  CIRCULARS_DATA = Array.isArray(circularsData) ? circularsData : [];
+  NRB_DAILY_DATA = nrbDailyData || null;
   MACRO_DATA = macroData || null;
+  MACRO_NOTES = (macroNotes && typeof macroNotes === 'object') ? macroNotes : {};
 
   GLOBAL_LATEST_DATE = getMostRecentDate();
 

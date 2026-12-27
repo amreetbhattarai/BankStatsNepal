@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Content Studio — BankStatsNepal</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<style>
+  :root {
+    --studio-bg: #F6F5F0;
+    --studio-card: #FFFFFF;
+    --studio-line: rgba(27, 42, 74, 0.12);
+    --studio-ink: #1B2A4A;
+    --studio-muted: #64748B;
+    --studio-gold: #C9A227;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--studio-bg);
+    color: var(--studio-ink);
+    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+  }
+  .studio-header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--studio-line);
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .studio-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .studio-brand h1 {
+    font-family: 'Fraunces', serif;
+    font-size: 20px;
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  .studio-mode {
+    display: inline-flex;
+    background: #EFEDE6;
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .studio-mode button {
+    border: none;
+    background: transparent;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--studio-muted);
+    cursor: pointer;
+  }
+  .studio-mode button.active {
+    background: var(--studio-ink);
+    color: #FFFFFF;
+  }
+  .studio-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .st-btn {
+    border: 1px solid var(--studio-line);
+    background: #FFFFFF;
+    color: var(--studio-ink);
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .st-btn:hover { border-color: var(--studio-gold); }
+  .st-btn.primary {
+    background: var(--studio-ink);
+    color: #FFFFFF;
+    border-color: var(--studio-ink);
+  }
+  .st-btn.primary:hover { background: #263B66; }
+
+  .studio-shell {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 20px 24px 60px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .studio-panel {
+    background: var(--studio-card);
+    border: 1px solid var(--studio-line);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(27, 42, 74, 0.04);
+  }
+  .studio-panel-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--studio-muted);
+    margin: 0 0 14px;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .meta-field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .meta-field.full { grid-column: span 2; }
+  .meta-field label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--studio-muted);
+  }
+  .meta-field input,
+  .meta-field textarea {
+    width: 100%;
+    border: 1px solid var(--studio-line);
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-family: inherit;
+    font-size: 13.5px;
+    color: var(--studio-ink);
+    background: #FDFCF9;
+    outline: none;
+  }
+  .meta-field input:focus,
+  .meta-field textarea:focus {
+    border-color: var(--studio-gold);
+    background: #FFFFFF;
+  }
+  .meta-field textarea { resize: vertical; min-height: 62px; }
+  .meta-field .mono { font-family: 'IBM Plex Mono', monospace; font-size: 12.5px; }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 8px;
+    background: #F4F2EC;
+    border: 1px solid var(--studio-line);
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+  }
+  .tb-btn {
+    border: 1px solid transparent;
+    background: #FFFFFF;
+    color: var(--studio-ink);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
+  }
+  .tb-btn:hover { border-color: var(--studio-gold); }
+  .tb-sep {
+    width: 1px;
+    background: var(--studio-line);
+    margin: 2px 3px;
+  }
+
+  .editor-surface {
+    min-height: 360px;
+    padding: 18px 20px;
+    border: 1px solid var(--studio-line);
+    border-radius: 0 0 10px 10px;
+    background: #FFFFFF;
+    outline: none;
+    line-height: 1.7;
+    font-size: 15px;
+    color: var(--studio-ink);
+  }
+  .editor-surface:focus { border-color: var(--studio-gold); }
+  .editor-surface h2 {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    margin: 20px 0 8px;
+  }
+  .editor-surface h3 {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    margin: 16px 0 6px;
+  }
+  .editor-surface p.article-lead {
+    font-size: 16.5px;
+    color: #334155;
+    font-weight: 500;
+    border-left: 3px solid var(--studio-gold);
+    padding-left: 12px;
+  }
+  .editor-surface blockquote {
+    margin: 14px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--studio-ink);
+    background: #F6F5F0;
+    color: #334155;
+    font-style: italic;
+  }
+  .editor-surface .studio-callout {
+    margin: 14px 0;
+    padding: 12px 16px;
+    border: 1px solid rgba(201, 162, 39, 0.45);
+    border-left: 4px solid var(--studio-gold);
+    border-radius: 8px;
+    background: rgba(201, 162, 39, 0.08);
+    font-size: 14px;
+  }
+  .editor-surface figure.studio-img-figure {
+    margin: 16px 0;
+    border: 2px dashed rgba(27, 42, 74, 0.25);
+    border-radius: 10px;
+    padding: 18px 16px;
+    background: #F9F8F4;
+    text-align: center;
+  }
+  .editor-surface figure.studio-img-figure img {
+    max-width: 100%;
+    border-radius: 8px;
+    display: block;
+    margin: 0 auto 8px;
+  }
+  .editor-surface figure.studio-img-figure figcaption {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--studio-muted);
+    margin-top: 6px;
+  }
+  .editor-surface .placeholder-label {
+    font-weight: 700;
+    font-size: 13px;
+    color: var(--studio-ink);
+    margin-bottom: 4px;
+  }
+  .editor-surface table.article-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  .editor-surface table.article-data-table th,
+  .editor-surface table.article-data-table td {
+    border: 1px solid var(--studio-line);
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .editor-surface table.article-data-table th {
+    background: #F4F2EC;
+    font-weight: 700;
+  }
+
+  .preview-sticky { position: sticky; top: 72px; }
+  .preview-box {
+    max-height: calc(100vh - 200px);
+    overflow-y: auto;
+    padding: 18px 20px;
+    border: 1px solid var(--studio-line);
+    border-radius: 10px;
+    background: #FFFFFF;
+  }
+  .preview-title {
+    font-family: 'Fraunces', serif;
+    font-size: 26px;
+    line-height: 1.2;
+    margin: 6px 0 8px;
+  }
+  .preview-meta {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--studio-muted);
+    margin-bottom: 16px;
+  }
+  .preview-box figure.studio-img-figure {
+    margin: 16px 0;
+    border: 2px dashed rgba(27, 42, 74, 0.22);
+    border-radius: 10px;
+    padding: 16px;
+    background: #F9F8F4;
+    text-align: center;
+  }
+  .preview-box figure.studio-img-figure figcaption {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--studio-muted);
+    margin-top: 6px;
+  }
+  .preview-box .studio-callout {
+    margin: 14px 0;
+    padding: 12px 16px;
+    border: 1px solid rgba(201, 162, 39, 0.45);
+    border-left: 4px solid var(--studio-gold);
+    border-radius: 8px;
+    background: rgba(201, 162, 39, 0.08);
+  }
+  .studio-toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: var(--studio-ink);
+    color: #FFFFFF;
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: none;
+    z-index: 99;
+  }
+  .studio-toast.show { opacity: 1; transform: translateY(0); }
+
+  .json-output {
+    margin-top: 14px;
+    display: none;
+  }
+  .json-output.open { display: block; }
+  .json-output textarea {
+    width: 100%;
+    height: 180px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    border: 1px solid var(--studio-line);
+    border-radius: 8px;
+    padding: 10px;
+    background: #0F172A;
+    color: #E2E8F0;
+  }
+
+  .studio-help {
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--studio-muted);
+    line-height: 1.55;
+  }
+  .studio-help code {
+    font-family: 'IBM Plex Mono', monospace;
+    background: #EFEDE6;
+    padding: 1px 5px;
+    border-radius: 4px;
+    color: var(--studio-ink);
+  }
+
+  @media (max-width: 980px) {
+    .studio-shell { grid-template-columns: 1fr; }
+    .preview-sticky { position: static; }
+    .meta-grid { grid-template-columns: 1fr; }
+    .meta-field.full { grid-column: span 1; }
+  }
+</style>
+</head>
+<body>
+
+<header class="studio-header">
+  <div class="studio-brand">
+    <h1>Content Studio</h1>
+    <div class="studio-mode" role="tablist" aria-label="Content type">
+      <button type="button" class="active" data-mode="article">Article</button>
+      <button type="button" data-mode="circular">Circular</button>
+      <button type="button" data-mode="macro">Macro</button>
+    </div>
+  </div>
+  <div class="studio-actions" id="postActions">
+    <button type="button" class="st-btn" id="btnToggleJson">View JSON</button>
+    <button type="button" class="st-btn" id="btnDownloadHtml">Download HTML</button>
+    <button type="button" class="st-btn primary" id="btnCopyJson">Copy JSON Entry</button>
+    <button type="button" class="st-btn" id="btnClear">Clear Draft</button>
+  </div>
+  <div class="studio-actions" id="macroActions" style="display:none">
+    <label class="st-btn" style="cursor:pointer">Load macro.json<input type="file" id="macroFileInput" accept=".json" style="display:none"></label>
+    <button type="button" class="st-btn" id="btnDownloadMacro">Download macro.json</button>
+    <button type="button" class="st-btn primary" id="btnDownloadMacroNotes">Download macro-notes.json</button>
+  </div>
+</header>
+
+<main class="studio-shell" id="postShell">
+  <!-- LEFT: Metadata + Rich Text Editor -->
+  <section class="studio-panel">
+    <div class="studio-panel-title">1 · Details</div>
+    <div class="meta-grid">
+      <div class="meta-field full">
+        <label for="fTitle">Title</label>
+        <input id="fTitle" type="text" placeholder="e.g. How Nepal's New Base Rate Rules Affect Your Home Loan">
+      </div>
+      <div class="meta-field">
+        <label for="fSlug">URL Slug (auto-generated)</label>
+        <input id="fSlug" class="mono" type="text" placeholder="base-rate-rules-home-loan">
+      </div>
+      <div class="meta-field">
+        <label for="fDateNepali">Nepali Date / Month</label>
+        <input id="fDateNepali" type="text" placeholder="e.g. Poush 2083">
+      </div>
+      <div class="meta-field article-only">
+        <label for="fReadTime">Read Time</label>
+        <input id="fReadTime" type="text" placeholder="e.g. 5 min read">
+      </div>
+      <div class="meta-field article-only">
+        <label for="fDate">ISO Date</label>
+        <input id="fDate" class="mono" type="date">
+      </div>
+      <div class="meta-field circular-only" style="display:none">
+        <label for="fCircNo">Circular No.</label>
+        <input id="fCircNo" type="text" placeholder="e.g. Circular No. 05 / 2083-84">
+      </div>
+      <div class="meta-field circular-only" style="display:none">
+        <label for="fAppliesTo">Applies To</label>
+        <input id="fAppliesTo" type="text" placeholder="e.g. Class A, B & C BFIs">
+      </div>
+      <div class="meta-field circular-only full" style="display:none">
+        <label for="fOfficialUrl">Official NRB URL</label>
+        <input id="fOfficialUrl" class="mono" type="url" placeholder="https://www.nrb.org.np/category/circulars/">
+      </div>
+      <div class="meta-field full">
+        <label for="fSummary">Short Excerpt / Summary (shown on list &amp; Google)</label>
+        <textarea id="fSummary" placeholder="1–2 sentences summarizing what readers will learn..."></textarea>
+      </div>
+      <div class="meta-field full">
+        <label for="fPoints" id="fPointsLabel">Key Takeaways (optional — one bullet per line)</label>
+        <textarea id="fPoints" placeholder="First key takeaway&#10;Second key takeaway&#10;Third key takeaway"></textarea>
+      </div>
+    </div>
+
+    <div class="studio-panel-title" style="margin-top:8px">2 · Write Content</div>
+    <div class="toolbar" role="toolbar" aria-label="Formatting toolbar">
+      <button type="button" class="tb-btn" data-cmd="bold" title="Bold (Cmd+B)"><strong>B</strong></button>
+      <button type="button" class="tb-btn" data-cmd="italic" title="Italic (Cmd+I)"><em>I</em></button>
+      <button type="button" class="tb-btn" data-cmd="underline" title="Underline"><u>U</u></button>
+      <span class="tb-sep"></span>
+      <button type="button" class="tb-btn" data-block="H2" title="Section Heading">H2</button>
+      <button type="button" class="tb-btn" data-block="H3" title="Sub Heading">H3</button>
+      <button type="button" class="tb-btn" data-block="P" title="Normal Paragraph">P</button>
+      <button type="button" class="tb-btn" id="btnLead" title="Intro Lead Paragraph">Lead</button>
+      <span class="tb-sep"></span>
+      <button type="button" class="tb-btn" data-cmd="insertUnorderedList" title="Bullet List">• List</button>
+      <button type="button" class="tb-btn" data-cmd="insertOrderedList" title="Numbered List">1. List</button>
+      <button type="button" class="tb-btn" data-block="BLOCKQUOTE" title="Quote">“ Quote</button>
+      <span class="tb-sep"></span>
+      <button type="button" class="tb-btn" id="btnCallout" title="Gold Callout Box">Callout</button>
+      <button type="button" class="tb-btn" id="btnTable" title="Insert 2x3 Table">Table</button>
+      <button type="button" class="tb-btn" id="btnLink" title="Insert Link">Link</button>
+      <button type="button" class="tb-btn" id="btnImage" title="Insert Image or Placeholder">Image</button>
+    </div>
+    <div id="editor" class="editor-surface" contenteditable="true" spellcheck="true">
+      <p class="article-lead">Write your opening summary sentence here...</p>
+      <h2>First Section Heading</h2>
+      <p>Start typing your article or simplified circular explanation. Use the toolbar above for <strong>bold</strong>, <em>italic</em>, lists, tables, callouts, and image placeholders.</p>
+    </div>
+
+    <div class="studio-help">
+      <strong>How to publish (zero AI needed):</strong>
+      Click <strong>Copy JSON Entry</strong> → paste it at the top of <code>data/articles.json</code> (or <code>data/circulars.json</code>) → save your images into <code>/img/articles/</code> → run <code>python3 build_pages.py</code>.
+      Your draft auto-saves in this browser.
+    </div>
+
+    <div class="json-output" id="jsonBox">
+      <div class="studio-panel-title" style="margin-bottom:6px">Generated JSON Entry</div>
+      <textarea id="jsonPreview" readonly></textarea>
+    </div>
+  </section>
+
+  <!-- RIGHT: Live Preview -->
+  <section class="studio-panel preview-sticky">
+    <div class="studio-panel-title">Live Site Preview</div>
+    <div class="preview-box" id="livePreview"></div>
+  </section>
+</main>
+
+<!-- MACRO DATA & NOTES WORKBENCH -->
+<main class="studio-shell" id="macroShell" style="display:none;grid-template-columns:1fr;">
+  <section class="studio-panel">
+    <div class="studio-panel-title">Macro Period Metadata</div>
+    <div class="meta-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:0">
+      <div class="meta-field">
+        <label for="mAsOf">As Of Date (shown beside Macro heading)</label>
+        <input id="mAsOf" type="text" placeholder="e.g. Mangsir 2083 (Mid-Dec 2026)">
+      </div>
+      <div class="meta-field">
+        <label for="mPeriodNote">Period Note</label>
+        <input id="mPeriodNote" type="text" placeholder="e.g. Based on Five-Month Data FY 2083/84 (2026/27)">
+      </div>
+    </div>
+    <div class="studio-help" style="margin-top:10px">
+      Edit the headline figures and your own commentary below (zero Python needed). Existing monthly chart history from <code>data/macro.json</code> is preserved when you click <strong>Download macro.json</strong>.
+    </div>
+  </section>
+
+  <section class="studio-panel">
+    <div class="studio-panel-title">7 Macro Indicators — Numbers &amp; Your Analysis</div>
+    <div id="macroEditorCards" style="display:flex;flex-direction:column;gap:16px"></div>
+  </section>
+</main>
+
+<div class="studio-toast" id="toast"></div>
+
+<script>
+(function () {
+  const STORAGE_KEY = 'bsn_content_studio_v1';
+  let mode = 'article';
+  let slugEdited = false;
+
+  const $ = id => document.getElementById(id);
+  const editor = $('editor');
+  const fields = {
+    title: $('fTitle'),
+    slug: $('fSlug'),
+    dateNepali: $('fDateNepali'),
+    readTime: $('fReadTime'),
+    date: $('fDate'),
+    circNo: $('fCircNo'),
+    appliesTo: $('fAppliesTo'),
+    officialUrl: $('fOfficialUrl'),
+    summary: $('fSummary'),
+    points: $('fPoints'),
+  };
+
+  fields.date.value = new Date().toISOString().slice(0, 10);
+
+  function toast(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2200);
+  }
+
+  function slugify(str) {
+    return (str || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, '')
+      .trim()
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-');
+  }
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  const MACRO_SECTIONS = [
+    { key: 'cpi', title: '1. CPI Inflation', fields: [
+      ['cpi_yoy', 'Headline y-o-y (%)'], ['food_cpi_yoy', 'Food y-o-y (%)'], ['nonfood_cpi_yoy', 'Non-Food y-o-y (%)']
+    ]},
+    { key: 'forex', title: '2. Gross FX Reserves', fields: [
+      ['fx_usd_b', 'USD (Bn)'], ['fx_npr_b', 'NPR (Bn)'], ['import_cover_merch', 'Merch. Cover (Mo)'], ['import_cover_ms', 'Merch.+Serv. (Mo)']
+    ]},
+    { key: 'deposits', title: '3. Deposit Share by Type', fields: [
+      ['top_deposit_label', 'Top Holder Label', 'text'], ['top_deposit_share', 'Top Share (%)'], ['total_deposits_b', 'Total Deposits (NPR Bn)']
+    ]},
+    { key: 'liquidity', title: '4. NRB Liquidity Operations', fields: [
+      ['mo_period', 'Period Label', 'text'], ['mo_absorption_b', 'Absorption (NPR Bn)'], ['mo_sdf_b', 'SDF (NPR Bn)']
+    ]},
+    { key: 'interbank', title: '5. Interbank Turnover', fields: [
+      ['ib_month', 'Month Label', 'text'], ['ib_turnover_b', 'Turnover (NPR Bn)'], ['ib_rate', 'Weighted Avg Rate (%)']
+    ]},
+    { key: 'credit', title: '6. Credit Growth (Cumulative)', fields: [
+      ['credit_4m_b', 'Credit Flow (NPR Bn)'], ['deposit_4m_b', 'Deposit Flow (NPR Bn)'], ['credit_latest_b', 'Latest Mo Credit (NPR Bn)']
+    ]},
+    { key: 'fiscal', title: '7. Government Finances', fields: [
+      ['gov_rev_4m_b', 'Revenue (NPR Bn)'], ['gov_rev_yoy', 'Revenue y-o-y (%)'], ['gov_exp_4m_b', 'Expenditure (NPR Bn)'], ['gov_exp_yoy', 'Expenditure y-o-y (%)']
+    ]},
+  ];
+  let macroJsonState = { meta: {}, highlights: {} };
+  let macroNotesState = {};
+  let macroLoaded = false;
+
+  function renderMacroEditor() {
+    $('mAsOf').value = (macroJsonState.meta && macroJsonState.meta.as_of) || '';
+    $('mPeriodNote').value = (macroJsonState.meta && macroJsonState.meta.period_note) || '';
+    const h = macroJsonState.highlights || {};
+    $('macroEditorCards').innerHTML = MACRO_SECTIONS.map(sec => `
+      <div style="border:1px solid var(--studio-line);border-radius:10px;padding:14px 16px;background:#FDFCF9">
+        <div style="font-family:'Fraunces',serif;font-size:16px;font-weight:600;margin-bottom:10px">${sec.title}</div>
+        <div class="meta-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:10px">
+          ${sec.fields.map(([k, lbl, type]) => `
+            <div class="meta-field">
+              <label for="mh_${k}">${lbl}</label>
+              <input id="mh_${k}" class="mono" data-mkey="${k}" type="${type === 'text' ? 'text' : 'number'}" step="any" value="${h[k] != null ? escHtml(h[k]) : ''}">
+            </div>`).join('')}
+        </div>
+        <div class="meta-field">
+          <label for="mn_${sec.key}">Your Analysis (shown beside the chart on /macro/)</label>
+          <textarea id="mn_${sec.key}" data-nkey="${sec.key}" style="min-height:70px" placeholder="Write your commentary for ${sec.title}...">${escHtml(macroNotesState[sec.key] || '')}</textarea>
+        </div>
+      </div>`).join('');
+
+    $('macroEditorCards').querySelectorAll('[data-mkey]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        macroJsonState.highlights = macroJsonState.highlights || {};
+        macroJsonState.highlights[inp.dataset.mkey] = inp.type === 'number'
+          ? (inp.value === '' ? null : Number(inp.value))
+          : inp.value;
+      });
+    });
+    $('macroEditorCards').querySelectorAll('[data-nkey]').forEach(ta => {
+      ta.addEventListener('input', () => { macroNotesState[ta.dataset.nkey] = ta.value; });
+    });
+  }
+
+  async function ensureMacroLoaded() {
+    if (macroLoaded) return;
+    macroLoaded = true;
+    try {
+      const [mj, mn] = await Promise.all([
+        fetch('/data/macro.json').then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch('/data/macro-notes.json').then(r => r.ok ? r.json() : null).catch(() => null),
+      ]);
+      if (mj) macroJsonState = mj;
+      if (mn && typeof mn === 'object') macroNotesState = mn;
+    } catch (_) {}
+    renderMacroEditor();
+  }
+
+  $('mAsOf').addEventListener('input', () => {
+    macroJsonState.meta = macroJsonState.meta || {};
+    macroJsonState.meta.as_of = $('mAsOf').value;
+  });
+  $('mPeriodNote').addEventListener('input', () => {
+    macroJsonState.meta = macroJsonState.meta || {};
+    macroJsonState.meta.period_note = $('mPeriodNote').value;
+  });
+
+  $('macroFileInput').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      macroJsonState = parsed;
+      renderMacroEditor();
+      toast('Loaded ' + file.name);
+    } catch (_) {
+      toast('Invalid JSON file');
+    }
+  });
+
+  function downloadJsonFile(filename, obj) {
+    const blob = new Blob([JSON.stringify(obj, null, 2) + '\n'], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast('Downloaded ' + filename + ' — replace in /data/');
+  }
+
+  $('btnDownloadMacro').addEventListener('click', () => downloadJsonFile('macro.json', macroJsonState));
+  $('btnDownloadMacroNotes').addEventListener('click', () => {
+    const out = {
+      _instructions: 'Write your own analysis for each chart on the /macro/ page. Leave any field empty ("") to fall back to the automatic summary from data/macro.json.',
+      ...macroNotesState,
+    };
+    downloadJsonFile('macro-notes.json', out);
+  });
+
+  function setMode(next) {
+    mode = next;
+    document.querySelectorAll('.studio-mode button').forEach(b => b.classList.toggle('active', b.dataset.mode === next));
+    const isMacro = next === 'macro';
+    $('postShell').style.display = isMacro ? 'none' : '';
+    $('macroShell').style.display = isMacro ? '' : 'none';
+    $('postActions').style.display = isMacro ? 'none' : '';
+    $('macroActions').style.display = isMacro ? '' : 'none';
+    if (isMacro) {
+      ensureMacroLoaded();
+      return;
+    }
+    document.querySelectorAll('.article-only').forEach(el => el.style.display = next === 'article' ? '' : 'none');
+    document.querySelectorAll('.circular-only').forEach(el => el.style.display = next === 'circular' ? '' : 'none');
+    $('fPointsLabel').textContent = next === 'article'
+      ? 'Key Takeaways (optional — one bullet per line)'
+      : 'Simplified Key Points (one bullet per line)';
+    updatePreview();
+    saveDraft();
+  }
+
+  function buildPayload() {
+    const title = fields.title.value.trim();
+    const slug = fields.slug.value.trim() || slugify(title) || 'untitled-post';
+    const bullets = fields.points.value.split('\n').map(s => s.trim()).filter(Boolean);
+    const content = editor.innerHTML.trim();
+
+    if (mode === 'circular') {
+      return {
+        id: 'circ-' + slug,
+        slug,
+        circular_no: fields.circNo.value.trim(),
+        date: (fields.date.value || '').slice(0, 7),
+        date_nepali: fields.dateNepali.value.trim(),
+        applies_to: fields.appliesTo.value.trim(),
+        title,
+        summary: fields.summary.value.trim(),
+        key_changes: bullets,
+        content,
+        official_url: fields.officialUrl.value.trim() || 'https://www.nrb.org.np/category/circulars/',
+      };
+    }
+
+    return {
+      id: slug,
+      slug,
+      title,
+      category: 'Banking Guides',
+      category_slug: 'banking-guides',
+      read_time: fields.readTime.value.trim() || '5 min read',
+      date: fields.date.value || new Date().toISOString().slice(0, 10),
+      date_nepali: fields.dateNepali.value.trim(),
+      author: 'BankStats Research Team',
+      featured: false,
+      excerpt: fields.summary.value.trim(),
+      takeaways: bullets,
+      content,
+    };
+  }
+
+  function updatePreview() {
+    const p = buildPayload();
+    const metaLine = mode === 'circular'
+      ? [p.circular_no, p.applies_to, p.date_nepali].filter(Boolean).join(' · ')
+      : [p.read_time, p.date_nepali || p.date].filter(Boolean).join(' · ');
+
+    const bullets = mode === 'circular' ? p.key_changes : p.takeaways;
+    const boxTitle = mode === 'circular' ? 'Simplified Key Points' : 'Key Takeaways';
+    const boxHtml = bullets.length
+      ? `<div class="article-takeaways-box"><div class="article-takeaways-title">${boxTitle}</div><ul>${bullets.map(b => `<li>${escHtml(b)}</li>`).join('')}</ul></div>`
+      : '';
+
+    $('livePreview').innerHTML = `
+      <div class="preview-title">${escHtml(p.title || 'Untitled Post')}</div>
+      <div class="preview-meta">${escHtml(metaLine)}</div>
+      ${boxHtml}
+      <div class="article-body">${p.content}</div>
+    `;
+    $('jsonPreview').value = JSON.stringify(p, null, 2);
+  }
+
+  function saveDraft() {
+    const data = { mode, slugEdited, content: editor.innerHTML };
+    Object.keys(fields).forEach(k => data[k] = fields[k].value);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (_) {}
+  }
+
+  function loadDraft() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      slugEdited = Boolean(d.slugEdited);
+      Object.keys(fields).forEach(k => { if (d[k] !== undefined) fields[k].value = d[k]; });
+      if (d.content) editor.innerHTML = d.content;
+      setMode(d.mode === 'circular' ? 'circular' : 'article');
+    } catch (_) {}
+  }
+
+  function insertHtmlAtCursor(html) {
+    editor.focus();
+    document.execCommand('insertHTML', false, html);
+    updatePreview();
+    saveDraft();
+  }
+
+  document.querySelectorAll('.studio-mode button').forEach(btn => {
+    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  });
+
+  document.querySelectorAll('[data-cmd]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      editor.focus();
+      document.execCommand(btn.dataset.cmd, false, null);
+      updatePreview();
+      saveDraft();
+    });
+  });
+
+  document.querySelectorAll('[data-block]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      editor.focus();
+      document.execCommand('formatBlock', false, btn.dataset.block);
+      updatePreview();
+      saveDraft();
+    });
+  });
+
+  $('btnLead').addEventListener('click', () => {
+    insertHtmlAtCursor('<p class="article-lead">Opening summary sentence goes here...</p><p><br></p>');
+  });
+
+  $('btnCallout').addEventListener('click', () => {
+    insertHtmlAtCursor('<div class="studio-callout"><strong>Note:</strong> Write an important highlight or rule summary here.</div><p><br></p>');
+  });
+
+  $('btnTable').addEventListener('click', () => {
+    insertHtmlAtCursor(
+      '<table class="article-data-table"><thead><tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr></thead>' +
+      '<tbody><tr><td>Row 1</td><td>Value</td><td>Note</td></tr><tr><td>Row 2</td><td>Value</td><td>Note</td></tr></tbody></table><p><br></p>'
+    );
+  });
+
+  $('btnLink').addEventListener('click', () => {
+    const url = prompt('Enter URL (e.g. https://www.nrb.org.np/):', 'https://');
+    if (url) {
+      editor.focus();
+      document.execCommand('createLink', false, url);
+      updatePreview();
+      saveDraft();
+    }
+  });
+
+  $('btnImage').addEventListener('click', () => {
+    const src = prompt('Image path (leave blank to insert a placeholder box):\nExample: /img/articles/my-chart.png', '');
+    if (src === null) return;
+    const caption = prompt('Caption / description for this image:', 'Describe what image goes here');
+    const cleanCap = escHtml(caption || 'Image caption');
+    if (src.trim()) {
+      insertHtmlAtCursor(
+        `<figure class="studio-img-figure"><img src="${escHtml(src.trim())}" alt="${cleanCap}"><figcaption>${cleanCap}</figcaption></figure><p><br></p>`
+      );
+    } else {
+      insertHtmlAtCursor(
+        `<figure class="studio-img-figure" data-placeholder="true"><div class="placeholder-label">IMAGE PLACEHOLDER</div><figcaption>${cleanCap} · Save file to /img/articles/your-image.jpg and replace src</figcaption></figure><p><br></p>`
+      );
+    }
+  });
+
+  fields.title.addEventListener('input', () => {
+    if (!slugEdited) fields.slug.value = slugify(fields.title.value);
+    updatePreview();
+    saveDraft();
+  });
+  fields.slug.addEventListener('input', () => { slugEdited = true; updatePreview(); saveDraft(); });
+  Object.values(fields).forEach(el => {
+    if (el !== fields.title && el !== fields.slug) {
+      el.addEventListener('input', () => { updatePreview(); saveDraft(); });
+    }
+  });
+  editor.addEventListener('input', () => { updatePreview(); saveDraft(); });
+
+  $('btnToggleJson').addEventListener('click', () => {
+    $('jsonBox').classList.toggle('open');
+  });
+
+  $('btnCopyJson').addEventListener('click', async () => {
+    const text = JSON.stringify(buildPayload(), null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('JSON copied! Paste into data/' + (mode === 'circular' ? 'circulars' : 'articles') + '.json');
+    } catch (_) {
+      $('jsonBox').classList.add('open');
+      $('jsonPreview').select();
+      toast('Select and copy JSON below');
+    }
+  });
+
+  $('btnDownloadHtml').addEventListener('click', () => {
+    const p = buildPayload();
+    const blob = new Blob([p.content], { type: 'text/html;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${p.slug}.html`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(`Downloaded ${p.slug}.html`);
+  });
+
+  $('btnClear').addEventListener('click', () => {
+    if (!confirm('Clear the current draft?')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  });
+
+  loadDraft();
+  updatePreview();
+})();
+</script>
+</body>
+</html>

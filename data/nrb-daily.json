@@ -1,0 +1,128 @@
+{
+  "status": "live",
+  "source": "Nepal Rastra Bank (nrb.org.np)",
+  "source_url": "https://www.nrb.org.np/",
+  "as_of": "17 Dec 2026",
+  "updated_at": "2026-12-26T02:07:17.484671Z",
+  "ytd_baseline_label": "Ashar 2083 End",
+  "indicators": [
+    {
+      "key": "total_deposits",
+      "label": "Total Deposits",
+      "value": 8503.0,
+      "daily_change": -1.0,
+      "year_end_value": 8310.94,
+      "unit": "NPR Bn",
+      "group": "liquidity",
+      "breakdown": {
+        "commercial": 7686.0,
+        "other_bfis": 817.0,
+        "commercial_daily": -1.0,
+        "other_bfis_daily": 0.0,
+        "commercial_year_end": null,
+        "other_bfis_year_end": null
+      }
+    },
+    {
+      "key": "total_lending",
+      "label": "Total Lending",
+      "value": 6182.0,
+      "daily_change": 1.0,
+      "year_end_value": 5954.62,
+      "unit": "NPR Bn",
+      "group": "liquidity",
+      "breakdown": {
+        "commercial": 5496.0,
+        "other_bfis": 686.0,
+        "commercial_daily": 1.0,
+        "other_bfis_daily": 0.0,
+        "commercial_year_end": null,
+        "other_bfis_year_end": null
+      }
+    },
+    {
+      "key": "cd_ratio",
+      "label": "CD Ratio",
+      "value": 72.11,
+      "daily_change": 0.02,
+      "year_end_value": null,
+      "unit": "%",
+      "group": "liquidity"
+    },
+    {
+      "key": "bank_rate",
+      "label": "Bank Rate (SLF)",
+      "value": 5.75,
+      "daily_change": null,
+      "year_end_value": 5.75,
+      "unit": "%",
+      "group": "corridor"
+    },
+    {
+      "key": "policy_rate",
+      "label": "Policy Rate",
+      "value": 4.25,
+      "daily_change": null,
+      "year_end_value": 4.25,
+      "unit": "%",
+      "group": "corridor"
+    },
+    {
+      "key": "interbank_rate",
+      "label": "Interbank Rate",
+      "value": 2.75,
+      "daily_change": 0.0,
+      "year_end_value": 2.75,
+      "unit": "%",
+      "group": "corridor"
+    },
+    {
+      "key": "sdf_rate",
+      "label": "SDF (Floor Rate)",
+      "value": 2.75,
+      "daily_change": null,
+      "year_end_value": 2.75,
+      "unit": "%",
+      "group": "corridor"
+    },
+    {
+      "key": "tbill_28d",
+      "label": "28-Day T-Bill",
+      "value": 1.43,
+      "daily_change": 0.01,
+      "year_end_value": null,
+      "unit": "%",
+      "group": "tbills"
+    },
+    {
+      "key": "tbill_91d",
+      "label": "91-Day T-Bill",
+      "value": 0.67,
+      "daily_change": -0.34,
+      "year_end_value": 2.32,
+      "unit": "%",
+      "group": "tbills",
+      "as_of": "22 Dec 2026"
+    },
+    {
+      "key": "tbill_182d",
+      "label": "182-Day T-Bill",
+      "value": 0.51,
+      "daily_change": -0.04,
+      "year_end_value": null,
+      "unit": "%",
+      "group": "tbills",
+      "as_of": "15 Dec 2026"
+    },
+    {
+      "key": "tbill_364d",
+      "label": "364-Day T-Bill",
+      "value": 1.1,
+      "daily_change": 0.48,
+      "year_end_value": null,
+      "unit": "%",
+      "group": "tbills",
+      "as_of": "22 Dec 2026"
+    }
+  ]
+}
