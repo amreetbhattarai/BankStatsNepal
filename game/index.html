@@ -336,7 +336,31 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 10px;
     margin-bottom: 12px;
+  }
+  .lb-tabs {
+    display: inline-flex;
+    background: rgba(30, 27, 75, 0.08);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .lb-tab {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+  .lb-tab.active {
+    background: #312E81;
+    color: #FFFFFF;
   }
   .lb-title {
     font-family: 'Fraunces', serif;
@@ -456,8 +480,8 @@
     <!-- RIGHT: Leaderboard -->
     <aside class="game-card">
       <div class="lb-head">
-        <h2 class="lb-title">Top 10 Leaderboard</h2>
-        <span class="lb-mode" id="lbSource">Local</span>
+        <h2 class="lb-title">Global Top 10</h2>
+        <span class="lb-mode" id="lbSource">Live</span>
       </div>
       <div class="lb-list" id="lbList">
         <div class="lb-empty">Loading scores…</div>
@@ -476,12 +500,25 @@
     gameKey: 'logo-recognizer'
   };
 
-  const LOCAL_LB_KEY = 'bsn_logo_quiz_scores_v1';
+  const PLAYER_TOKEN_KEY = 'bsn_logo_quiz_player_token_v1';
   const TIME_LIMIT_MS = 5000;
   const MAX_LIVES = 1;
 
   const $ = id => document.getElementById(id);
   const useSupabase = Boolean(GAME_LEADERBOARD_CONFIG.supabaseUrl && GAME_LEADERBOARD_CONFIG.supabaseAnonKey);
+
+  function getPlayerToken() {
+    try {
+      let tok = localStorage.getItem(PLAYER_TOKEN_KEY);
+      if (!tok || tok.length < 12) {
+        tok = (crypto.randomUUID ? crypto.randomUUID() : `p_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`);
+        localStorage.setItem(PLAYER_TOKEN_KEY, tok);
+      }
+      return tok;
+    } catch (_) {
+      return `p_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+    }
+  }
 
   let pool = { commercial_banks: [], development_banks: [], finance_companies: [] };
   let allBanks = [];
@@ -674,32 +711,52 @@
     $('endCorrect').textContent = state.correct;
     $('endStreak').textContent = state.bestStreak;
     showView('over');
+    // Show estimated global rank right away before saving
+    fetchEstimatedRank(state.score).then(rank => {
+      if (rank && !$('btnSaveScore').disabled) {
+        $('saveFeedback').textContent = `Global Rank if saved: #${rank}`;
+        $('saveFeedback').style.color = '#312E81';
+      }
+    }).catch(() => {});
+  }
+
+  async function fetchEstimatedRank(score) {
+    if (!useSupabase) return null;
+    const url = `${GAME_LEADERBOARD_CONFIG.supabaseUrl.replace(/\/$/, '')}/rest/v1/game_scores?game=eq.${encodeURIComponent(GAME_LEADERBOARD_CONFIG.gameKey)}&score=gt.${Number(score) || 0}&select=id`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: GAME_LEADERBOARD_CONFIG.supabaseAnonKey,
+        Authorization: `Bearer ${GAME_LEADERBOARD_CONFIG.supabaseAnonKey}`,
+        Prefer: 'count=exact',
+      }
+    });
+    const range = res.headers.get('content-range');
+    if (range && range.includes('/')) {
+      const totalHigher = parseInt(range.split('/')[1], 10);
+      if (!isNaN(totalHigher)) return totalHigher + 1;
+    }
+    return null;
   }
 
   async function fetchLeaderboard() {
-    $('lbSource').textContent = useSupabase ? 'Live' : 'Local';
-    if (useSupabase) {
-      const url = `${GAME_LEADERBOARD_CONFIG.supabaseUrl.replace(/\/$/, '')}/rest/v1/game_scores?game=eq.${encodeURIComponent(GAME_LEADERBOARD_CONFIG.gameKey)}&select=nickname,score,best_streak,rounds_correct,created_at&order=score.desc,created_at.asc&limit=10`;
-      const res = await fetch(url, {
-        headers: {
-          apikey: GAME_LEADERBOARD_CONFIG.supabaseAnonKey,
-          Authorization: `Bearer ${GAME_LEADERBOARD_CONFIG.supabaseAnonKey}`,
-        }
-      });
-      if (res.ok) return await res.json();
-    }
-    try {
-      return JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]').slice(0, 10);
-    } catch (_) {
-      return [];
-    }
+    $('lbSource').textContent = useSupabase ? 'Live' : 'Offline';
+    if (!useSupabase) return [];
+    const url = `${GAME_LEADERBOARD_CONFIG.supabaseUrl.replace(/\/$/, '')}/rest/v1/game_scores?game=eq.${encodeURIComponent(GAME_LEADERBOARD_CONFIG.gameKey)}&select=nickname,score,best_streak,rounds_correct,created_at&order=score.desc,created_at.asc&limit=10`;
+    const res = await fetch(url, {
+      headers: {
+        apikey: GAME_LEADERBOARD_CONFIG.supabaseAnonKey,
+        Authorization: `Bearer ${GAME_LEADERBOARD_CONFIG.supabaseAnonKey}`,
+      }
+    });
+    if (res.ok) return await res.json();
+    return [];
   }
 
   async function renderLeaderboard() {
-    const rows = await fetchLeaderboard();
     const list = $('lbList');
+    const rows = await fetchLeaderboard();
     if (!rows.length) {
-      list.innerHTML = `<div class="lb-empty">No scores yet. Be the first on the board!</div>`;
+      list.innerHTML = `<div class="lb-empty">No global scores yet. Be the first on the board!</div>`;
       return;
     }
     list.innerHTML = rows.map((r, i) => `
@@ -714,32 +771,26 @@
   }
 
   async function saveScore(nickname) {
-    const entry = {
-      game: GAME_LEADERBOARD_CONFIG.gameKey,
-      nickname: nickname.trim().slice(0, 24),
-      score: state.score,
-      best_streak: state.bestStreak,
-      rounds_correct: state.correct,
-    };
-    if (useSupabase) {
-      const url = `${GAME_LEADERBOARD_CONFIG.supabaseUrl.replace(/\/$/, '')}/rest/v1/game_scores`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: {
-          apikey: GAME_LEADERBOARD_CONFIG.supabaseAnonKey,
-          Authorization: `Bearer ${GAME_LEADERBOARD_CONFIG.supabaseAnonKey}`,
-          'Content-Type': 'application/json',
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify(entry),
-      });
-      if (!res.ok) throw new Error('Save failed');
-    } else {
-      const cur = JSON.parse(localStorage.getItem(LOCAL_LB_KEY) || '[]');
-      cur.push({ ...entry, created_at: new Date().toISOString() });
-      cur.sort((a, b) => b.score - a.score);
-      localStorage.setItem(LOCAL_LB_KEY, JSON.stringify(cur.slice(0, 10)));
-    }
+    const url = `${GAME_LEADERBOARD_CONFIG.supabaseUrl.replace(/\/$/, '')}/rest/v1/rpc/submit_game_score`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        apikey: GAME_LEADERBOARD_CONFIG.supabaseAnonKey,
+        Authorization: `Bearer ${GAME_LEADERBOARD_CONFIG.supabaseAnonKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        p_game: GAME_LEADERBOARD_CONFIG.gameKey,
+        p_player_token: getPlayerToken(),
+        p_nickname: nickname.trim().slice(0, 24),
+        p_score: state.score,
+        p_best_streak: state.bestStreak,
+        p_rounds_correct: state.correct,
+      }),
+    });
+    if (!res.ok) throw new Error('Save failed');
+    const data = await res.json();
+    return Array.isArray(data) ? data[0] : data;
   }
 
   $('btnStart').addEventListener('click', startGame);
@@ -750,8 +801,14 @@
     if (nick.length < 2) return;
     $('btnSaveScore').disabled = true;
     try {
-      await saveScore(nick);
-      $('saveFeedback').textContent = useSupabase ? 'Saved to global leaderboard!' : 'Saved locally (connect Supabase for global board).';
+      const result = await saveScore(nick);
+      if (result && result.global_rank) {
+        $('saveFeedback').textContent = result.is_new_best
+          ? `New best! Global Rank: #${result.global_rank}`
+          : `Best stays ${result.saved_score.toLocaleString('en-US')} (Global Rank: #${result.global_rank})`;
+      } else {
+        $('saveFeedback').textContent = 'Saved to global leaderboard!';
+      }
       $('saveFeedback').style.color = '#059669';
       $('btnSaveScore').textContent = 'Saved ✓';
       await renderLeaderboard();
