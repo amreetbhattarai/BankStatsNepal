@@ -65,8 +65,8 @@
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/styles.css?v=37.0">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Mono:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css?v=41.0">
 <script>
   (function() {
     var t = localStorage.getItem('bsn_theme');
@@ -1720,7 +1720,42 @@ window.toggleAllDeepDives = window.toggleAllDeepDives || function(btn) {
 <div class="tip" id="trendTip"></div>
 <div class="tip" id="macroTip"></div>
 
-<script src="/js/app.js?v=37.0"></script>
+<!-- First-Visit Bilingual Disclaimer Modal -->
+<div class="disclaimer-backdrop" id="disclaimerModal" role="dialog" aria-modal="true" aria-labelledby="disclaimerTitleEn" aria-describedby="disclaimerBodyEn disclaimerBodyNe" hidden>
+  <div class="disclaimer-dialog">
+    <div class="disclaimer-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+    </div>
+
+    <div class="disclaimer-block">
+      <h2 class="disclaimer-title-en" id="disclaimerTitleEn">IMPORTANT NOTICE &amp; DISCLAIMER</h2>
+      <p class="disclaimer-text" id="disclaimerBodyEn">
+        All statistics and data presented on this website are compiled from publicly available sources. This platform operates solely as an information aggregator and does not provide financial, banking, or investment advice. While every effort is made to ensure accuracy, unintentional human or typographical errors may occur, so users are advised to verify all figures directly on the respective official websites before making any financial decisions.
+      </p>
+    </div>
+
+    <hr class="disclaimer-divider" aria-hidden="true">
+
+    <div class="disclaimer-block">
+      <div class="disclaimer-title-ne" lang="ne">महत्वपूर्ण सूचना तथा अस्वीकरण</div>
+      <p class="disclaimer-text disclaimer-text-ne" id="disclaimerBodyNe" lang="ne">
+        यस वेबसाइटमा प्रस्तुत गरिएका सबै तथ्याङ्क तथा जानकारीहरू सार्वजनिक रूपमा उपलब्ध स्रोतहरूबाट सङ्कलन गरिएका हुन्। यो प्लेटफर्म केवल जानकारी सङ्कलन गर्ने एग्रिगेटर मात्र हो र यसले वित्तीय, बैंकिङ वा लगानीसम्बन्धी सल्लाह प्रदान गर्दैन। तथ्याङ्कहरू शुद्ध राख्न हरसम्भव प्रयास गरिए तापनि मानवीय वा टाइपोग्राफिकल त्रुटि हुन सक्ने भएकाले कुनै पनि वित्तीय निर्णय लिनुअघि सम्बन्धित आधिकारिक वेबसाइटमा गई विवरणहरू प्रमाणित गर्न अनुरोध गरिन्छ।
+      </p>
+    </div>
+
+    <div class="disclaimer-actions">
+      <button type="button" class="disclaimer-btn-primary" id="disclaimerAcceptBtn">
+        I UNDERSTAND &amp; PROCEED <span class="disclaimer-btn-sep">|</span> <span lang="ne">बुझें र अगाडि बढ्नुहोस्</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script src="/js/app.js?v=41.0"></script>
 
 </body>
 </html>

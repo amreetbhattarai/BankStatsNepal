@@ -4694,8 +4694,35 @@ function getMostRecentDate() {
 }
 
 /* ---- Init ---- */
+function initDisclaimerModal() {
+  const modal = document.getElementById('disclaimerModal');
+  const acceptBtn = document.getElementById('disclaimerAcceptBtn');
+  if (!modal || !acceptBtn) return;
+
+  const STORAGE_KEY = 'bsn_disclaimer_accepted_v1';
+  let accepted = false;
+  try {
+    accepted = localStorage.getItem(STORAGE_KEY) === '1';
+  } catch (_) {}
+
+  if (accepted) return;
+
+  modal.hidden = false;
+  document.body.classList.add('disclaimer-open');
+  acceptBtn.focus({ preventScroll: true });
+
+  acceptBtn.addEventListener('click', () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, '1');
+    } catch (_) {}
+    modal.hidden = true;
+    document.body.classList.remove('disclaimer-open');
+  });
+}
+
 function init() {
   updateThemeToggleIcon(getTheme());
+  initDisclaimerModal();
   GLOBAL_LATEST_DATE = getMostRecentDate();
 
   updateAsofStatus(activeSubTab);
@@ -5180,7 +5207,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=37.0';
+  const qs = '?v=41.0';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,
