@@ -34,8 +34,8 @@ const ENABLED_PAGES = {
 
 /* ---- No-login Circular Discussion Forum backend config (optional Supabase) ---- */
 const FORUM_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://phviodvxdgmmtdjpcvfk.supabase.co',
+  supabaseAnonKey: 'sb_publishable_MWytUz2uxcbtz_nK0e3YiA_J4XPP1vT'
 };
 
 /* ---- URL routing: /base-rate-spread/{category}/ (and legacy routes) ---- */
@@ -5180,7 +5180,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=36.0';
+  const qs = '?v=37.0';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,

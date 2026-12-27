@@ -19,6 +19,7 @@ create index if not exists idx_game_scores_leaderboard
   on public.game_scores (game, score desc, created_at asc);
 
 alter table public.game_scores enable row level security;
+grant select, insert on public.game_scores to anon, authenticated;
 
 -- Public can read Top scores and insert new valid scores (never update/delete existing scores)
 drop policy if exists "Public read game scores" on public.game_scores;

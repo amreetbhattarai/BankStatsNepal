@@ -34,6 +34,7 @@ create table if not exists public.circular_votes (
 -- Enable Row-Level Security
 alter table public.circular_comments enable row level security;
 alter table public.circular_votes enable row level security;
+grant select, insert on public.circular_comments to anon, authenticated;
 
 -- Public can read visible comments and insert new comments (never update/delete existing rows directly)
 drop policy if exists "Public read visible comments" on public.circular_comments;
