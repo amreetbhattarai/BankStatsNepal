@@ -549,6 +549,11 @@
       "website": "https://everestbankltd.com/supports/interest-and-rates/base-spread-rate/",
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 4.11,
+          "interest_spread": 3.05
+        },
+        {
           "date": "2083-07",
           "base_rate": 4.20,
           "interest_spread": 3.03
@@ -10491,6 +10496,11 @@
       "name": "Gurkhas Finance",
       "website": "https://gurkhasfinance.com.np/base-rate-and-net-spread-interest-rate",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 5.98,
+          "interest_spread": 4.44
+        },
         {
           "date": "2083-07",
           "base_rate": 6.14,
