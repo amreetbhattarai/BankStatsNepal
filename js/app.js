@@ -4694,6 +4694,137 @@ function getMostRecentDate() {
 }
 
 /* ---- Init ---- */
+function exportBaseRatesForMonth(targetDate) {
+  if (!DATA || !targetDate) return;
+  const cats = [
+    { key: 'commercial_banks', label: 'Commercial Bank' },
+    { key: 'development_banks', label: 'Development Bank' },
+    { key: 'finance_companies', label: 'Finance Company' }
+  ];
+
+  const csvEsc = (v) => {
+    if (v === null || v === undefined) return '';
+    const s = String(v);
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+
+  const monthLabel = fmtDate(targetDate);
+  const rows = [[
+    'Category',
+    'Institution',
+    'Month',
+    'Applicable Rate (3M Avg %)',
+    'Monthly Base Rate (%)',
+    'Spread (%)'
+  ]];
+
+  let matchedCount = 0;
+  cats.forEach(c => {
+    const spreadById = {};
+    ((SPREAD_DATA && SPREAD_DATA[c.key]) || []).forEach(s => { spreadById[s.id] = s; });
+
+    const list = (DATA[c.key] || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    list.forEach(inst => {
+      const bHist = inst.history || [];
+      const bIdx = bHist.findIndex(h => h && h.date === targetDate);
+      const bRec = bIdx >= 0 ? bHist[bIdx] : null;
+      const app3 = bIdx >= 0 ? avg3Month(bHist.slice(bIdx, bIdx + 3)) : null;
+
+      const sInst = spreadById[inst.id];
+      const sRec = ((sInst && sInst.history) || []).find(h => h && h.date === targetDate) || null;
+      if (bRec || sRec) matchedCount += 1;
+
+      rows.push([
+        c.label,
+        inst.name,
+        monthLabel,
+        app3 !== null && !isNaN(app3) ? app3.toFixed(2) : '',
+        bRec && bRec.rate !== undefined ? Number(bRec.rate).toFixed(2) : '',
+        sRec && sRec.rate !== undefined ? Number(sRec.rate).toFixed(2) : ''
+      ]);
+    });
+  });
+
+  if (matchedCount === 0) {
+    alert(`No published rates found for ${monthLabel}. Please pick another month.`);
+    return;
+  }
+
+  // Prepend UTF-8 BOM so Microsoft Excel opens cleanly with correct encoding
+  const csv = '\uFEFF' + rows.map(r => r.map(csvEsc).join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  const url = URL.createObjectURL(blob);
+  a.href = url;
+  a.download = `BankStatsNepal-Base-Rates-${targetDate}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function initBaseRateExportPopover() {
+  const wrap = document.getElementById('brExportWrap');
+  const btn = document.getElementById('brExportExcelBtn');
+  const pop = document.getElementById('brExportPopover');
+  const monthSel = document.getElementById('brExportMonth');
+  const yearSel = document.getElementById('brExportYear');
+  const confirmBtn = document.getElementById('brExportConfirmBtn');
+  if (!wrap || !btn || !pop || !monthSel || !yearSel || !confirmBtn) return;
+
+  // Populate years & months from actual dataset
+  const years = new Set();
+  let latestDate = '';
+  ['commercial_banks', 'development_banks', 'finance_companies'].forEach(cat => {
+    ((DATA && DATA[cat]) || []).forEach(inst => {
+      (inst.history || []).forEach(h => {
+        if (h && h.date && /^\d{4}-\d{2}$/.test(h.date)) {
+          years.add(h.date.slice(0, 4));
+          if (!latestDate || h.date > latestDate) latestDate = h.date;
+        }
+      });
+    });
+  });
+
+  const sortedYears = Array.from(years).sort((a, b) => b.localeCompare(a));
+  yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">${y}</option>`).join('');
+  monthSel.innerHTML = BS_MONTHS.map((name, i) => {
+    const mm = String(i + 1).padStart(2, '0');
+    return `<option value="${mm}">${name}</option>`;
+  }).join('');
+
+  if (latestDate) {
+    yearSel.value = latestDate.slice(0, 4);
+    monthSel.value = latestDate.slice(5, 7);
+  }
+
+  const closePop = () => {
+    pop.hidden = true;
+    btn.setAttribute('aria-expanded', 'false');
+  };
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+  });
+
+  confirmBtn.addEventListener('click', () => {
+    const y = yearSel.value;
+    const m = monthSel.value;
+    if (y && m) exportBaseRatesForMonth(`${y}-${m}`);
+    closePop();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!pop.hidden && !wrap.contains(e.target)) closePop();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !pop.hidden) closePop();
+  });
+}
+
 function initDisclaimerModal() {
   const modal = document.getElementById('disclaimerModal');
   const acceptBtn = document.getElementById('disclaimerAcceptBtn');
@@ -4723,6 +4854,7 @@ function initDisclaimerModal() {
 function init() {
   updateThemeToggleIcon(getTheme());
   initDisclaimerModal();
+  initBaseRateExportPopover();
   GLOBAL_LATEST_DATE = getMostRecentDate();
 
   updateAsofStatus(activeSubTab);
@@ -5207,7 +5339,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=41.0';
+  const qs = '?v=43.0';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,
