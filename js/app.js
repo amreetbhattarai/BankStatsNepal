@@ -1993,10 +1993,12 @@ function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList
   cats.forEach(cat => {
     (DATA[cat] || []).forEach(inst => {
       if (inst.history && inst.history.length > 0 && !inst.problematic && !inst.excludeFromAvg && !inst.inactive) {
+        const appRate = avg3Month(inst.history);
         allInsts.push({
           id: inst.id,
           name: inst.name,
-          rate: inst.history[0].rate,
+          rate: isNaN(appRate) ? inst.history[0].rate : appRate,
+          monthlyRate: inst.history[0].rate,
           date: inst.history[0].date,
           cat,
           color: CAT_COLORS[cat]
@@ -2125,7 +2127,10 @@ function renderBeeswarm(svgId = 'beeswarmChart', subId = 'beeswarmSub', catsList
     const d = dots[parseInt(el.dataset.idx)];
     const note = d.problematic ? ' (Outlier)' : '';
     const monthTxt = d.date ? ` · ${fmtDate(d.date)}` : '';
-    return `<b>${d.name}</b>${note}<br>${d.rate.toFixed(2)}%${monthTxt}`;
+    const monthlyTxt = (d.monthlyRate !== undefined && d.monthlyRate !== null)
+      ? `<br><span style="opacity:0.78">Monthly: ${d.monthlyRate.toFixed(2)}%${monthTxt}</span>`
+      : monthTxt;
+    return `<b>${d.name}</b>${note}<br>Applicable: <b>${d.rate.toFixed(2)}%</b>${monthlyTxt}`;
   });
 }
 
@@ -5339,7 +5344,7 @@ function getRelativeDataPath() {
 async function fetchJSON(file) {
   const relPath = getRelativeDataPath();
   const base = typeof getBasePath === 'function' ? getBasePath() : '/';
-  const qs = '?v=43.0';
+  const qs = '?v=44.0';
   const candidateUrls = [
     `${relPath}${file}${qs}`,
     `${base}data/${file}${qs}`,
