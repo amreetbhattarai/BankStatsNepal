@@ -7772,6 +7772,11 @@
       "excludeFromAvg": true,
       "history": [
         {
+          "date": "2083-08",
+          "base_rate": 14.96,
+          "interest_spread": 3.91
+        },
+        {
           "date": "2083-07",
           "base_rate": 10.61,
           "interest_spread": 4.22
@@ -9957,6 +9962,11 @@
       "name": "Goodwill Finance",
       "website": "https://goodwillfinance.com.np/rates/base-rates-and-spread-rates",
       "history": [
+        {
+          "date": "2083-08",
+          "base_rate": 6.10,
+          "interest_spread": 4.26
+        },
         {
           "date": "2083-07",
           "base_rate": 6.17,
